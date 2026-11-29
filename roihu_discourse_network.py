@@ -55,9 +55,9 @@ from roihu_frames import clean_document as _clean_document
 
 LOG = logging.getLogger("ep24.step7")
 
-PROMPT_VERSION = "ep24-dna-leifeld-v4-bounded-json"
+PROMPT_VERSION = "ep24-dna-leifeld-v5-bounded-auxiliary-json"
 DEFAULT_MAX_CONTEXT_CHARS = 28000
-DEFAULT_NUM_CTX = 16384
+DEFAULT_NUM_CTX = 32768
 DEFAULT_NUM_PREDICT = 4096
 
 #: Every statement record records which network layer it belongs to (issue #182 s13).
@@ -178,6 +178,9 @@ OUTPUT BUDGET
   Avoid duplicate/paraphrased claims; never invent or merge distinct positions.
 - Each proposition and uncertainty note must be brief. Evidence quotes should
   contain only the shortest verbatim source span proving the position.
+- Use [] for absent uncertainty_notes, counter_evidence and corpus_level_cautions.
+- Never generate placeholders such as "none recorded" or repeat a note.
+- Each auxiliary list has at most 3 concise, distinct entries.
 - Keep corpus_level_cautions brief. JSON must be complete and closed.
 """
 
@@ -208,13 +211,13 @@ def _models() -> type:
             default_factory=list, description="Source fields the evidence came from"
         )
         confidence: float = Field(default=0.0, ge=0.0, le=1.0)
-        uncertainty_notes: list[str] = Field(default_factory=list)
-        counter_evidence: list[str] = Field(default_factory=list)
+        uncertainty_notes: list[str] = Field(default_factory=list, max_length=3, description="Distinct brief notes; [] if none; never repeat placeholders")
+        counter_evidence: list[str] = Field(default_factory=list, max_length=3, description="Distinct brief counter-evidence; [] if none")
 
     class DNAResult(BaseModel):
-        analysis_markdown: str
+        analysis_markdown: str = Field(max_length=600, description="Brief audit summary")
         statements: list[DNAStatement] = Field(default_factory=list)
-        corpus_level_cautions: list[str] = Field(default_factory=list)
+        corpus_level_cautions: list[str] = Field(default_factory=list, max_length=3, description="Distinct brief cautions; [] if none")
 
     return DNAResult
 
@@ -316,6 +319,8 @@ def analyze_context(context: str) -> tuple[str, Any]:
             "250 characters; omit repetitive commentary and repeated claims. "
             "Use the shortest verbatim evidence quotes. Preserve all distinct "
             "supported claims; never add claims or return empty merely to fit. "
+            "For absent auxiliary notes use []; never repeat none recorded. "
+            "At most three distinct entries per auxiliary list. "
             "Close every JSON string, array and object."
         )
         response = ollama.chat(
@@ -331,7 +336,8 @@ def analyze_context(context: str) -> tuple[str, Any]:
             think=False,
             options={
                 "temperature": 0.0,
-                "num_ctx": metadata["num_ctx"],
+                # Reserve room for the full evidence packet as well as generation.
+                "num_ctx": max(metadata["num_ctx"], 16384 + num_predict),
                 "num_predict": num_predict,
             },
         )
