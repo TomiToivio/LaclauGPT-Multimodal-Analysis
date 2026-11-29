@@ -44,7 +44,7 @@ fi
 if [[ "${STEP}" == "3" ]]; then
   source "${SCRIPT_DIR}/ensure_step3_rclone.sh"
   roihu_ensure_rclone
-  export RCLONE_BIN="$(command -v rclone)"
+  export RCLONE_BIN="${RCLONE_BIN:?rclone bootstrap did not resolve an executable}"
   [[ -x "${RCLONE_BIN}" ]] || { echo "Step 3 rclone binary missing" >&2; exit 2; }
   echo "step3_rclone_executable=${RCLONE_BIN}"
 fi
@@ -61,11 +61,16 @@ echo "input_root=${LACLAUGPT_EP24_INPUT_ROOT:-default}"
 echo "output_root=${LACLAUGPT_EP24_OUTPUT_ROOT:-default}"
 echo "model=${LACLAUGPT_MULTIMODAL_MODEL:-default}"
 
+SRUN_ARGS=(--ntasks=1)
+if [[ "${STEP}" == "3" ]]; then
+  SRUN_ARGS=(--export="ALL,RCLONE_BIN=${RCLONE_BIN}" --ntasks=1)
+fi
+
 cd "${LACLAUGPT_MULTIMODAL_PRIVATE_ROOT}"
 if [[ "${LACLAUGPT_MONGO_ENABLED:-0}" =~ ^(1|true|yes|on)$ ]]; then
-  srun --ntasks=1 python "${PUBLIC_ROOT}/ep24_stage_orchestrator.py" --step "${STEP}" --script "${ENTRY}" "$@"
+  srun "${SRUN_ARGS[@]}" python "${PUBLIC_ROOT}/ep24_stage_orchestrator.py" --step "${STEP}" --script "${ENTRY}" "$@"
 else
-  srun --ntasks=1 python "${ENTRY}" "$@"
+  srun "${SRUN_ARGS[@]}" python "${ENTRY}" "$@"
   python "${PUBLIC_ROOT}/ep24_result_reporting.py" --step "${STEP}" "$@"
 fi
 echo "run_completed=$(date --iso-8601=seconds)"
