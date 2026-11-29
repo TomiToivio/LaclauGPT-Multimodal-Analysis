@@ -469,6 +469,25 @@ def build_rclone_source(remote: str, bucket: str, object_path: str) -> str:
     return f"{remote}:{clean}" if remote else clean
 
 
+def resolve_rclone_executable() -> str:
+    """Recover the shared Step 3 rclone even if Slurm drops PATH or RCLONE_BIN."""
+    candidates = [os.environ.get("RCLONE_BIN"), shutil.which("rclone")]
+    if os.environ.get("LACLAUGPT_RCLONE_BIN_DIR"):
+        candidates.append(str(Path(os.environ["LACLAUGPT_RCLONE_BIN_DIR"]) / "rclone"))
+    private_root = os.environ.get("LACLAUGPT_MULTIMODAL_PRIVATE_ROOT")
+    if private_root:
+        candidates.append(str(Path(private_root) / ".tools" / "bin" / "rclone"))
+    for candidate in candidates:
+        if candidate:
+            resolved = shutil.which(candidate)
+            if resolved:
+                return os.path.abspath(resolved)
+    raise RuntimeError(
+        "rclone executable missing in Step 3 child process; "
+        "check RCLONE_BIN, Slurm export and private .tools/bin/rclone"
+    )
+
+
 def fetch_video(
     object_path: str,
     local_dir: Path,
@@ -508,9 +527,7 @@ def fetch_video(
 
     remote_source = build_rclone_source(args.rclone_remote, args.allas_bucket, object_path)
     operation = "copyurl" if urlsplit(remote_source).scheme in {"http", "https"} else "copyto"
-    rclone_bin = os.environ.get("RCLONE_BIN") or shutil.which("rclone")
-    if not rclone_bin:
-        raise RuntimeError("rclone executable missing in Step 3 child process; check RCLONE_BIN and Slurm export")
+    rclone_bin = resolve_rclone_executable()
     command = [rclone_bin, operation, remote_source, str(local_path)]
     logger.info("download_backend=rclone command=%s", redact_sensitive(shlex.join(command)))
     result = subprocess.run(
