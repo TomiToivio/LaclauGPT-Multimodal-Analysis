@@ -37,17 +37,25 @@ export LACLAUGPT_MULTIMODAL_PUBLIC_ROOT="${ROIHU_PUBLIC_ROOT}"
 # shellcheck disable=SC1091
 source "${LACLAUGPT_MULTIMODAL_PUBLIC_ROOT}/scripts/roihu/roihu_job_common.sh"
 
+source "${LACLAUGPT_MULTIMODAL_PUBLIC_ROOT}/scripts/roihu/roihu_step_profiles.sh"
+# Use the same persistent interpreter that setup_step_3_video.sh installs into.
+export LACLAUGPT_VLLM_TEST_VENV="$(roihu_step_venv 3)"
+[[ -x "${LACLAUGPT_VLLM_TEST_VENV}/bin/python" ]] || {
+  echo "Missing Step 3 venv; run bash scripts/roihu/setup_step_3_video.sh" >&2
+  exit 2
+}
 roihu_load_runtime "vllm"
 roihu_diagnostics
 source "${LACLAUGPT_MULTIMODAL_PUBLIC_ROOT}/scripts/roihu/ensure_step3_rclone.sh"
 roihu_ensure_rclone
 roihu_preflight 3
+"${LACLAUGPT_VLLM_TEST_VENV}/bin/python" "${LACLAUGPT_MULTIMODAL_PUBLIC_ROOT}/scripts/roihu/validate_step_environment.py" --step 3
 
 cd "${LACLAUGPT_MULTIMODAL_PRIVATE_ROOT}"
 source "${LACLAUGPT_MULTIMODAL_PUBLIC_ROOT}/scripts/roihu/lib_roihu_diagnostics.sh"
 roihu_diagnostics 3
 
-srun --export=ALL,RCLONE_BIN="${RCLONE_BIN}" --ntasks=1 python3 "${LACLAUGPT_MULTIMODAL_PUBLIC_ROOT}/ep24_stage_orchestrator.py" \
+srun --export=ALL,RCLONE_BIN="${RCLONE_BIN}" --ntasks=1 "${LACLAUGPT_VLLM_TEST_VENV}/bin/python" "${LACLAUGPT_MULTIMODAL_PUBLIC_ROOT}/ep24_stage_orchestrator.py" \
   --step 3 \
   --script "${LACLAUGPT_MULTIMODAL_PUBLIC_ROOT}/step_3_roihu_video.py" \
   "$@"
