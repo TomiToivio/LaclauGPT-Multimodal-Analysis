@@ -43,7 +43,7 @@ def main() -> int:
     step = args.step
 
     for name in IMPORTS[step]:
-        if step == 3 and name in ("pymongo", "redis"):
+        if step == 3 and name in ("pymongo", "redis", "qwen_vl_utils"):
             try:
                 importlib.import_module(name)
             except Exception as exc:
