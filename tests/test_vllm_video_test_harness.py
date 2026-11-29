@@ -490,3 +490,21 @@ def test_guided_schema_matches_structured_output_contract():
     assert module.guided_decoding_schema() == module.STRUCTURED_OUTPUT_SCHEMA
     assert "analysis_markdown" in module.guided_decoding_schema()["required"]
 
+
+
+def test_rclone_recovers_private_cache_without_slurm_path(tmp_path, monkeypatch):
+    module = _load_module()
+    cached = tmp_path / ".tools" / "bin" / "rclone"
+    cached.parent.mkdir(parents=True)
+    cached.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    cached.chmod(0o755)
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.delenv("RCLONE_BIN", raising=False)
+    monkeypatch.delenv("LACLAUGPT_RCLONE_BIN_DIR", raising=False)
+    monkeypatch.setenv("LACLAUGPT_MULTIMODAL_PRIVATE_ROOT", str(tmp_path))
+    assert module.resolve_rclone_executable() == str(cached)
+    monkeypatch.setenv("RCLONE_BIN", str(tmp_path / "missing"))
+    assert module.resolve_rclone_executable() == str(cached)
+    cached.chmod(0o644)
+    with pytest.raises(RuntimeError, match="rclone executable missing"):
+        module.resolve_rclone_executable()
