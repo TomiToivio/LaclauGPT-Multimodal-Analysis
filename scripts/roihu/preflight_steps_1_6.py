@@ -13,7 +13,7 @@ CORE_IMPORTS = ("pandas", "pymongo", "redis")
 STEP_IMPORTS = {
     1: ("cv2",),
     2: ("cv2", "ollama"),
-    3: (),
+    3: ("qwen_vl_utils", "vllm", "transformers"),
     4: ("ollama",),
     5: ("ollama", "pydantic"),
     6: ("ollama", "pydantic"),
