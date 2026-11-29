@@ -107,6 +107,7 @@ def test_step7_length_retry_requests_compact_complete_json(monkeypatch):
     assert "Preserve all distinct" in calls[1]["messages"][0]["content"]
     assert calls[0]["messages"][1] == calls[1]["messages"][1]
     assert calls[1]["think"] is False
+    assert calls[1]["options"]["num_ctx"] >= 16384 + 8192
 
 
 def test_a_truncated_step7_response_is_named_as_truncation(monkeypatch):
@@ -140,3 +141,13 @@ def test_a_complete_but_invalid_step7_answer_is_not_called_truncation(monkeypatc
     with pytest.raises(step7.Step7ParseError) as raised:
         step7.analyze_context("Synthetic transcript")
     assert "not schema-valid" in str(raised.value)
+
+
+def test_step7_schema_bounds_auxiliary_lists_not_claims():
+    schema = step7._models().model_json_schema()
+    assert schema["properties"]["analysis_markdown"]["maxLength"] == 600
+    assert schema["properties"]["corpus_level_cautions"]["maxItems"] == 3
+    assert "maxItems" not in schema["properties"]["statements"]
+    statement = schema["$defs"]["DNAStatement"]["properties"]
+    assert statement["uncertainty_notes"]["maxItems"] == 3
+    assert statement["counter_evidence"]["maxItems"] == 3
