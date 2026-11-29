@@ -68,9 +68,9 @@ fi
 
 cd "${LACLAUGPT_MULTIMODAL_PRIVATE_ROOT}"
 if [[ "${LACLAUGPT_MONGO_ENABLED:-0}" =~ ^(1|true|yes|on)$ ]]; then
-  srun "${SRUN_ARGS[@]}" python "${PUBLIC_ROOT}/ep24_stage_orchestrator.py" --step "${STEP}" --script "${ENTRY}" "$@"
+  srun "${SRUN_ARGS[@]}" "${VENV}/bin/python" "${PUBLIC_ROOT}/ep24_stage_orchestrator.py" --step "${STEP}" --script "${ENTRY}" "$@"
 else
-  srun "${SRUN_ARGS[@]}" python "${ENTRY}" "$@"
+  srun "${SRUN_ARGS[@]}" "${VENV}/bin/python" "${ENTRY}" "$@"
   python "${PUBLIC_ROOT}/ep24_result_reporting.py" --step "${STEP}" "$@"
 fi
 echo "run_completed=$(date --iso-8601=seconds)"
