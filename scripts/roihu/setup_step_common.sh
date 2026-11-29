@@ -54,7 +54,7 @@ if [[ "${STEP}" == "3" ]]; then
   python - <<'PY'
 import importlib
 import sys
-for name in ("pymongo", "redis"):
+for name in ("pymongo", "redis", "qwen_vl_utils"):
     try:
         module = importlib.import_module(name)
     except ImportError as exc:
