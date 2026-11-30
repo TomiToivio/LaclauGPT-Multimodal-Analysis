@@ -333,6 +333,15 @@ def run_legacy_batch(
     run_id: str,
 ) -> pd.DataFrame:
     if step == 1:
+        # Mongo documents are sparse: a batch may have no researcher annotation
+        # keys at all. Restore the CSV contract without inventing annotations
+        # from the separate machine-generated postprocess fields.
+        missing_annotations = [c for c in ("entities", "themes") if c not in before.columns]
+        for column in missing_annotations:
+            before[column] = ""
+        if missing_annotations:
+            LOG.info("country=%s step=1 restored_empty_annotation_columns=%s",
+                     country, missing_annotations)
         staged = stage_media(before)
         LOG.info("country=%s step=1 Allas staged=%d", country, staged)
 
