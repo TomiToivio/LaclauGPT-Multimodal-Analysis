@@ -82,3 +82,45 @@ def test_a_malformed_answer_is_not_reported_as_truncation():
         )
     assert "not schema-valid" in str(raised.value)
     assert "truncated" not in str(raised.value)
+
+
+def test_long_repetitive_output_retries_with_room_for_evidence_and_compact_json(monkeypatch):
+    import json
+
+    monkeypatch.setenv("LACLAUGPT_STEP8_NUM_CTX", "8192")
+    evidence = "Alice replied to Bob. " + ("Synthetic source text. " * 500)
+    response = json.dumps({
+        "analysis_markdown": "Alice replied to Bob.",
+        "edges": [{
+            "source_actor": "Alice", "target_actor": "Bob", "relation_type": "reply",
+            "directed": True, "evidence_quote": "Alice replied to Bob.", "confidence": 0.9,
+        }],
+    })
+    truncated = '{"analysis_markdown": "' + "oikealle " * 3000
+    chat, calls = _chat_sequence([(truncated, "length"), (truncated, "length"), (response, "stop")])
+    model = step8._models()
+    parsed = step8.extract_with_retries(
+        SimpleNamespace(chat=chat), model="synthetic", evidence=evidence,
+        base_budget=2048, max_attempts=3, validate=model.model_validate_json,
+        system_prompt=step8.EXTRACTION_SYSTEM, schema=model.model_json_schema(),
+    )
+    assert len(parsed.edges) == 1
+    assert parsed.edges[0].evidence_quote == "Alice replied to Bob."
+    assert [c["options"]["num_predict"] for c in calls] == [2048, 4096, 8192]
+    for call in calls:
+        assert call["options"]["num_ctx"] >= 16384 + call["options"]["num_predict"]
+        assert call["messages"][1]["content"] == evidence
+        assert call["think"] is False
+    assert calls[0]["messages"][0]["content"] == step8.EXTRACTION_SYSTEM
+    assert "shortest verbatim source quote" in calls[1]["messages"][0]["content"]
+    assert "Preserve every distinct supported relation" in calls[2]["messages"][0]["content"]
+
+
+def test_fingerprint_includes_generation_settings(monkeypatch):
+    import pandas as pd
+
+    row = pd.Series({"asr_transcript": "Alice replied to Bob."})
+    monkeypatch.setenv("LACLAUGPT_STEP8_NUM_PREDICT", "2048")
+    before = step8.sna_evidence_report(row, model="synthetic")[2]
+    monkeypatch.setenv("LACLAUGPT_STEP8_NUM_PREDICT", "4096")
+    assert before != step8.sna_evidence_report(row, model="synthetic")[2]

@@ -174,7 +174,7 @@ not part of the numbered chain: `roihu_enrich.py` runs it only when
 - **Where:** `roihu_sna.py`, `EXTRACTION_SYSTEM` (line 45, 2,281 characters). Since #420,
   `step_8_roihu_social_network_analysis.py` is the CLI compatibility entry point and contains no
   prompt.
-- **Version:** `PROMPT_VERSION = "ep24-sna-extraction/4.0-textbook-descriptive"`; the graph
+- **Version:** `PROMPT_VERSION = "ep24-sna-extraction/4.1-textbook-descriptive"`; the graph
   schema carries its own `SNA_SCHEMA_VERSION = "ep24-sna/1.0"`.
 - **Task:** extract only explicit, evidenced actor-to-actor relations from the record — not a
   complete network. Deterministic code builds nodes, edges and metrics afterwards.
@@ -183,7 +183,9 @@ not part of the numbered chain: `roihu_enrich.py` runs it only when
 - **Output:** `SNAResult` — `analysis_markdown`, `edges[]` of `SNAEdge` (`source_actor`,
   `target_actor`, `relation_type`, `directed`, `evidence_quote`, `confidence`), validated by
   guided schema.
-- **Retry:** `LACLAUGPT_STEP8_PARSE_ATTEMPTS` default 3.
+- **Retry:** `LACLAUGPT_STEP8_PARSE_ATTEMPTS` default 3, output budget doubles from
+  `LACLAUGPT_STEP8_NUM_PREDICT` (2048 by default); compact retries reserve
+  input capacity plus generation budget. `LACLAUGPT_STEP8_NUM_CTX` is a floor.
 - **Provenance:** `sna_prompt_version` and `sna_schema_version` columns. The former
   `sna_castells_prompt_version` column is **retired** and written empty; the Castells
   interpretation is no longer a model call, so there is no second Step 8 prompt to catalogue.

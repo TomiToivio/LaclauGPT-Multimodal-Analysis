@@ -20,7 +20,10 @@ statements, Step 8 needs **explicit evidence of a relationship**.
    in the deployed checkout. Step 8 uses the same writer.
 5. Validate configured Ollama model, GPU runtime and prompt controls.
    `LACLAUGPT_STEP8_MAX_EVIDENCE_CHARS` defaults to 12000; extraction
-   options in the current code specify temperature 0 and 8192 context.
+   options use temperature 0, thinking disabled, and an input reserve of at least
+   16384 tokens plus the requested generation budget. `LACLAUGPT_STEP8_NUM_CTX`
+   is a context floor; `LACLAUGPT_STEP8_NUM_PREDICT` defaults to 2048 and doubles
+   on invalid JSON, with a compact retry instruction. No partial JSON is accepted.
    Record model/version, prompt fingerprint and packet truncation.
 6. Run CI/static checks and inspect any unrelated baseline failures before
    allocating the GH200. Do not change network schema or invent relations
@@ -82,3 +85,19 @@ model/settings, sample identities and comparisons to prior outputs where
 matching IDs exist. After Finland passes, repeat the same controlled
 ten-record validation for Poland and Portugal before full-country reruns.
 Keep #238 open until the real Roihu/manual quality gate is complete.
+
+
+## Resume Step 8 after a truncated JSON response
+
+Pull the fix, keep the private dataset configuration unchanged, and submit
+only failed or pending Step 8 rows. Completed rows remain complete.
+
+```bash
+git pull --ff-only
+bash scripts/roihu/run_step.sh 8 --country finland --limit 0 --retry-errors
+```
+
+The retry does not shorten source evidence or fabricate empty graphs. It reserves
+context capacity for the complete evidence packet and output, and asks for a
+short Markdown summary and shortest sufficient verbatim quotes after invalid
+JSON. If all attempts still fail, the row remains a retryable Mongo error.
