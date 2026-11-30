@@ -61,7 +61,7 @@ Generated from the source tree by `tools/repo_map.py`. Regenerate with `python t
 | `ep24_sna.py` | 1000 | shared: EP24 | 3 | Deterministic graph construction and reporting for EP24 Step 8 SNA. |
 | `ep24_sna_aggregate.py` | 394 | shared: EP24 | 1 | Cross-video aggregation of persisted Step 8 social events (#380). |
 | `ep24_stage_contract.py` | 286 | orchestration | 5 | Machine-readable stage contract for the numbered EP24 Roihu pipeline (issue #64). |
-| `ep24_stage_orchestrator.py` | 803 | orchestration | 4 | Run one numbered EP24 stage on only Mongo-eligible cumulative records. |
+| `ep24_stage_orchestrator.py` | 812 | orchestration | 4 | Run one numbered EP24 stage on only Mongo-eligible cumulative records. |
 | `ep24_stage_state.py` | 237 | orchestration | 0 | Durable EP24 pipeline state: stage eligibility, claims, and completion (#64). |
 | `ep24_status_identity.py` | 29 | shared: EP24 | 1 | Identity arithmetic for the EP24 status tool, kept out of the script's import side effects (#379). |
 | `ep24_video.py` | 298 | shared: EP24 | 3 | Shared EP24 video-analysis rules. |
