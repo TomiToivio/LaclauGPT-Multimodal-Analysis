@@ -20,19 +20,17 @@ import pandas as pd
 from ep24_cli import configure_step_cli
 from ep24_entities import fold_key, resolution_lookup
 from ep24_models import stage_model
-from ep24_prompt_contract import effective_prompt_fingerprint
 from ep24_pipeline import (
     load_cumulative_csv,
-    metadata_context,
     write_cumulative_csv,
 )
+from ep24_prompt_contract import effective_prompt_fingerprint
 from ep24_sna import (
-    extended_metrics,
     SNA_SCHEMA_VERSION,
     apply_reconciliation_metrics,
     basic_metrics,
+    extended_metrics,
     graph_from_edges,
-    graph_summary,
     reconcile_actor_nodes,
     render_markdown_report,
 )
@@ -40,7 +38,7 @@ from ep24_sna import (
 logging.basicConfig(level=logging.DEBUG, format="%(asctime)s %(levelname)s %(message)s")
 LOG = logging.getLogger("step_8_roihu_social_network_analysis")
 
-PROMPT_VERSION = "ep24-sna-extraction/4.0-textbook-descriptive"
+PROMPT_VERSION = "ep24-sna-extraction/4.1-textbook-descriptive"
 
 EXTRACTION_SYSTEM = """Extract only empirical actor-to-actor communication or institutional
 relations from this EP24 record. One source video produces evidence-backed EVENTS,
@@ -75,6 +73,32 @@ Use only standard Social Network Analysis: clearly defined actors, ties, directi
 evidence, sampling boundaries, and missingness. No additional political or
 sociological interpretive theories. Return only descriptive SNA.
 """
+
+
+# Output discipline is operational, not a change to the evidence or relation rules.
+COMPACT_RETRY = (
+    "\n\nRETRY: Previous output was incomplete or invalid. Return COMPLETE, MINIMAL JSON. "
+    "Keep analysis_markdown below 250 characters. Use the shortest verbatim source quote "
+    "that is sufficient to support each distinct relation; do not repeat words, quotes, "
+    "or duplicate edges. Preserve every distinct supported relation; never invent an edge "
+    "or return an empty list merely to fit the budget. Close all JSON strings, arrays and objects."
+)
+
+
+def _generation_options(evidence: str, system_prompt: str, budget: int) -> dict:
+    """Reserve prompt capacity separately from the generated JSON budget.
+
+    The evidence packet is bounded in characters, not tokenizer tokens. Reserve
+    at least 16k input tokens (as Step 7 does), and more for unusual long or
+    multilingual inputs. The configured context is a floor, never a cap on
+    the room needed by the requested generation budget.
+    """
+    input_reserve = max(16384, len((evidence + system_prompt).encode("utf-8")) + 1024)
+    return {
+        "temperature": 0.0,
+        "num_ctx": max(int(os.getenv("LACLAUGPT_STEP8_NUM_CTX", "16384")), input_reserve + budget),
+        "num_predict": budget,
+    }
 
 def _models():
     """Import runtime-only dependencies after CLI parsing."""
@@ -115,23 +139,27 @@ def extract_with_retries(ollama, *, model, evidence, base_budget, max_attempts, 
                          system_prompt: str, schema: dict):
     """Ask for structured SNA output, retrying with a larger budget before giving up (#405).
 
-    The budget doubles per attempt, and the final exception names truncation, because a budget
-    problem and a malformed model answer have different remedies.
+    The output budget doubles per attempt with context reserved for the full
+    packet. A compact retry instruction also stops repetitive answers from
+    consuming the larger budget. Never accept partial JSON as a successful row.
     """
     last_error: Exception | None = None
     last_reason = ""
     raw = ""
-    for attempt in range(max(1, max_attempts)):
+    attempts = max(1, max_attempts)
+    for attempt in range(attempts):
         budget = max(1, base_budget) * (2 ** attempt)
+        prompt = system_prompt + (COMPACT_RETRY if attempt else "")
+        options = _generation_options(evidence, prompt, budget)
         response = ollama.chat(
             model=model,
             messages=[
-                {"role": "system", "content": system_prompt},
+                {"role": "system", "content": prompt},
                 {"role": "user", "content": evidence},
             ],
             format=schema,
             think=False,
-            options={"temperature": 0.0, "num_ctx": 8192, "num_predict": budget},
+            options=options,
         )
         raw = (response.get("message") or {}).get("content") or ""
         last_reason = str(response.get("done_reason") or "")
@@ -140,19 +168,19 @@ def extract_with_retries(ollama, *, model, evidence, base_budget, max_attempts, 
         except Exception as exc:  # noqa: BLE001 - any invalid answer is retryable
             last_error = exc
             LOG.warning(
-                "Step 8 invalid structured response attempt=%s/%s num_predict=%s "
+                "Step 8 invalid structured response attempt=%s/%s num_ctx=%s num_predict=%s "
                 "response_chars=%s done_reason=%s error=%s",
-                attempt + 1, max_attempts, budget, len(raw), last_reason, exc,
+                attempt + 1, attempts, options["num_ctx"], budget, len(raw), last_reason, exc,
             )
     truncated = last_reason == "length" or "EOF while parsing" in str(last_error)
     hint = (
         "response was truncated before the JSON closed (done_reason=length): raise "
-        "LACLAUGPT_STEP8_NUM_PREDICT or shorten the evidence context"
+        "LACLAUGPT_STEP8_NUM_PREDICT / LACLAUGPT_STEP8_NUM_CTX or inspect repetitive output"
         if truncated
         else "the model returned content that is not schema-valid"
     )
     raise ValueError(
-        f"Step 8 structured JSON validation failed after {max_attempts} attempts "
+        f"Step 8 structured JSON validation failed after {attempts} attempts "
         f"[{hint}]: {last_error}"
     ) from last_error
 
@@ -214,7 +242,10 @@ def sna_evidence_report(row, *, model: str | None = None) -> tuple[str, dict, st
         EXTRACTION_SYSTEM,
         f"{PROMPT_VERSION}\n{packet.text}",
         model or stage_model(8).name,
-        {"temperature": 0.0, "num_ctx": 8192},
+        {**_generation_options(packet.text, EXTRACTION_SYSTEM,
+                               max(1, int(os.getenv("LACLAUGPT_STEP8_NUM_PREDICT", "2048")))),
+         "retry_instruction": COMPACT_RETRY,
+         "parse_attempts": max(1, int(os.getenv("LACLAUGPT_STEP8_PARSE_ATTEMPTS", "3")))},
     )
     return packet.text, report, digest
 
