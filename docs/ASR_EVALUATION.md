@@ -1,3 +1,5 @@
+> **Publication status:** Phase labels in this document are historical; the former phase roadmap is retired. Current research is not phase-gated. See the umbrella [publication policy](https://github.com/TomiToivio/LaclauGPT/blob/main/AGENTS.md).
+
 # Speech-to-text (ASR) evaluation for the EP24 preprocess stage
 
 Issue: #5 — *EP24 Phase 2 multimodal analysis pipeline for CSC Roihu*, acceptance

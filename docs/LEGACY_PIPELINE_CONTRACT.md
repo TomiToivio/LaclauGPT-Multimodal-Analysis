@@ -1,3 +1,5 @@
+> **Publication status:** Phase labels in this document are historical; the former phase roadmap is retired. Current research is not phase-gated. See the umbrella [publication policy](https://github.com/TomiToivio/LaclauGPT/blob/main/AGENTS.md).
+
 # Legacy EP24 multimodal pipeline: stage and schema contract
 
 This document is the **authoritative written contract** for the historical EP24

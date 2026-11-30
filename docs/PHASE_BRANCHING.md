@@ -1,23 +1,7 @@
-# Branch workflow
+# Development branches and publication policy
 
-This repository no longer uses the old Phase 0 synchronization model.
+**Publication policy (2026-11-30): The former phases 1–4 are retired and irrelevant to current planning.** Tomi will write a new manuscript soon, potentially combining theory, methodology and preliminary results formerly assigned to phases 1–3. Do not plan, prioritize or organize current research by phase. Existing phase-labelled documents and identifiers are historical or compatibility material only. Collection, Analysis and Visualization evolve continuously on `main`; preserve scientific, privacy, provenance and module-boundary constraints.
 
-## Current branch contract
+**Tomi-owned manuscript:** [PAPER_DRAFT.md](https://github.com/TomiToivio/LaclauGPT/blob/main/PAPER_DRAFT.md) is read-only for agents on every branch. Tomi alone rewrites it. Do not edit, regenerate, merge proposals into, or otherwise change the manuscript without explicit authorization for the exact edit. Put evidence-backed suggestions in [research/drafts/](https://github.com/TomiToivio/LaclauGPT/tree/main/research/drafts); proposals are not adopted merely by merging them.
 
-- `main` is the active **EP24 Phase 2** implementation for CSC Roihu.
-- `legacy` is the immutable historical human-coded EP24 / CSC Puhti implementation.
-- Older `phase-0` through `phase-4` branches may remain for historical context, but they do not control current development.
-
-## Rules
-
-1. Current EP24 development starts from `main` unless the human author explicitly requests another branch.
-2. Never synchronize `main` back to Phase 0.
-3. Never modify, rebase, merge into, or rewrite `legacy`.
-4. Keep the legacy branch visible and linked from documentation because publications may rely on it.
-5. Phase 2 features from `LaclauGPT-Data-Analysis` are integrated around the legacy-compatible EP24 stages rather than replacing them.
-6. Any change that would remove a historical stage, field, prompt, schema, or compatibility output requires explicit human permission.
-7. Private codebooks, settings, source data, researcher notes, restricted prompts, and other sensitive material belong in `TomiToivio/LaclauGPT-Private` or private CSC storage.
-
-Repository: `TomiToivio/LaclauGPT-Multimodal-Analysis`.
-
-Agents must read `AGENTS.md` before making changes.
+Use short-lived branches from main and merge validated changes. Historical branches remain intact; never force-update them.

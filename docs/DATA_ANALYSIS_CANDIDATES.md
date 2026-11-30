@@ -1,3 +1,5 @@
+> **Publication status:** Phase labels in this document are historical; the former phase roadmap is retired. Current research is not phase-gated. See the umbrella [publication policy](https://github.com/TomiToivio/LaclauGPT/blob/main/AGENTS.md).
+
 # Phase 2 integration from LaclauGPT-Data-Analysis
 
 This repository is the active **EP24 Phase 2** analysis implementation for CSC Roihu.
