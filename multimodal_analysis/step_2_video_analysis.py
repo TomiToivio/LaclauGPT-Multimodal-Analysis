@@ -1,5 +1,6 @@
 import dotenv
 from openai import OpenAI
+import base64
 
 dotenv.load_dotenv()
 
@@ -8,23 +9,29 @@ client = OpenAI(
     base_url=dotenv.get_key(dotenv.find_dotenv(), "LLM_API_URL")
 )
 
-response = client.responses.create(
-    model="qwen3.8-flash",
-    input="Which is larger, 9.9 or 9.11?",
-    extra_body={
-        "enable_thinking": False,  # Enable thinking mode
-    }
-)
+def get_messages(base64_video):
+  
 
-# Iterate through output items
-for item in response.output:
-    if item.type == "reasoning":
-        # Print reasoning summary
-        print("[Reasoning]")
-        for summary in item.summary:
-            print(summary.text[:500])  # Truncate to first 500 chars
-        print()
-    elif item.type == "message":
-        # Print final answer
-        print("[Answer]")
-        print(item.content[0].text)
+def encode_video(video_path):
+  with open(video_path, "rb") as video_file:
+    return base64.b64encode(video_file.read()).decode("utf-8")
+
+base64_video = encode_video("tynkkynen.mp4")
+
+completion = client.chat.completions.create(
+  model="qwen4-max",
+  messages=[
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "video_url",
+          "video_url": {"url": f"data:video/mp4;base64,{base64_video}"},
+          "fps":2
+        },
+        {"type": "text", "text": "What scene does this video depict?"},
+      ],
+    }
+  ],
+)
+print(completion.choices[0].message.content)
