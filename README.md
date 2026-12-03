@@ -1,9 +1,10 @@
 # LaclauGPT Multimodal Analysis
 
-**Publication policy (2026-11-30): The former phases 1–4 are retired and irrelevant to current planning.** Tomi will write a new manuscript soon, potentially combining theory, methodology and preliminary results formerly assigned to phases 1–3. Do not plan, prioritize or organize current research by phase. Existing phase-labelled documents and identifiers are historical or compatibility material only. Collection, Analysis and Visualization evolve continuously on `main`; preserve scientific, privacy, provenance and module-boundary constraints.
+This module exists to perform the following tasks:
 
-**Tomi-owned manuscript:** [PAPER_DRAFT.md](https://github.com/TomiToivio/LaclauGPT/blob/main/PAPER_DRAFT.md) is read-only for agents on every branch. Tomi alone rewrites it. Do not edit, regenerate, merge proposals into, or otherwise change the manuscript without explicit authorization for the exact edit. Put evidence-backed suggestions in [research/drafts/](https://github.com/TomiToivio/LaclauGPT/tree/main/research/drafts); proposals are not adopted merely by merging them.
-
+1) Convert social media videos to text so it can be analyzed using Laclaudian discourse theory. 
+2) Methodology of multimodal social semiotics is used to analyze the content.
+3) Political and ideological content is taken into account carefully, but this step does not perform in-depth ideological discourse analysis.
 
 [![Tests](https://github.com/TomiToivio/LaclauGPT-Multimodal-Analysis/actions/workflows/tests.yml/badge.svg)](https://github.com/TomiToivio/LaclauGPT-Multimodal-Analysis/actions/workflows/tests.yml)
 
@@ -25,11 +26,7 @@
 <p align="center"><small>ENDURE: University of Helsinki research funded by the Research Council of Finland</small></p>
 <!-- project-logos:end -->
 
-> **Repository status:** `main` is the active **new EP24 analysis** for CSC Roihu, built with the **current LaclauGPT pipeline** while preserving full compatibility with the original human-coded EP24 workflow. The historical implementation remains permanently visible on the [`legacy` branch](https://github.com/TomiToivio/LaclauGPT-Multimodal-Analysis/tree/legacy) because papers and publications rely on that exact version.
 
-This repository is the EP24 multimodal analysis implementation of the current LaclauGPT research pipeline. It combines the original five-stage human-written EP24 workflow with compatible current improvements from [LaclauGPT-Data-Analysis](https://github.com/TomiToivio/LaclauGPT-Data-Analysis), including newer model support and, where applicable, richer analysis layers such as RDF, Discourse Network Analysis (DNA), and Social Network Analysis (SNA).
-
-The compatibility rule is strict: **new functionality is added around or alongside the legacy stages. Existing legacy steps, fields, prompts, schemas, and outputs must not be removed or replaced without explicit human permission.**
 
 ## For human researchers
 

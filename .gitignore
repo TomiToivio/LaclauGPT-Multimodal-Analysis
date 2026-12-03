@@ -209,3 +209,4 @@ ep24_*.csv
 *.err
 *.out
 outputs/
+*.mp4
