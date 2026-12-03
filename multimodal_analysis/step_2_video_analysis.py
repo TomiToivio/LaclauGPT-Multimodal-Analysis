@@ -12,7 +12,7 @@ response = client.responses.create(
     model="qwen3.8-flash",
     input="Which is larger, 9.9 or 9.11?",
     extra_body={
-        "enable_thinking": True  # Enable thinking mode
+        "enable_thinking": False,  # Enable thinking mode
     }
 )
 
