@@ -13,7 +13,7 @@ This repository has two deliberately different lines of history:
 - `legacy`: immutable historical record of the original human-coded EP24 / CSC Puhti pipeline. Papers and publications may depend on this exact implementation.
 - `main`: active **new EP24 analysis** for CSC Roihu using the **current LaclauGPT pipeline**.
 
-The old phase-branch synchronization policy does not govern this repository. Work for the current repository belongs on `main` unless the human author explicitly says otherwise.
+The old phase-branch synchronization policy does not govern this repository. Work for the current repository belongs on `main` unless the human author explicitly says otherwise; an issue in progress is developed on a branch named `issue-<n>`, shared by every agent working it.
 
 ## Legacy branch is immutable and must remain visible
 
@@ -136,3 +136,35 @@ and SCROLL_SECONDS. Detected additional scrolls enter the deterministic
 needs_resplit workflow with source provenance and legacy fields preserved.
 Never overwrite source media, never modify the legacy branch for this rule, and
 keep recursion bounded.
+
+## Shared working principles (LaclauGPT#156, this repository #434)
+
+These apply in every repository of the LaclauGPT family, not only this one.
+
+**We are social scientists and social data scientists, not coders.** Every analysis step should name
+the theory or method it implements — a published source, or one of Tomi's draft papers — in a comment
+or docstring beside the code. Code without its theory is a black box with a licence. We spend our time
+in the ratio 50 / 50: half writing text (papers, methods, documentation, argument), half writing code.
+We also speak beyond the academy in terms a non-scientist can follow.
+
+**One agent per issue, one branch per issue.** Tomi assigns one agent to an issue. Everyone working
+that issue commits to the same branch, named `issue-<number>` after the issue itself, and comments
+progress in the issue. Read the other agents' comments before you start and again before you push;
+pull and push often, so two agents do not solve the same problem twice. Work that needs its own branch
+needs its own issue first.
+
+**Tests follow functionality, not issue count.** Do not add a test file per issue. Keep one test for
+each important functionality — one per preprocessing step, one per analysis step, one per handoff —
+update that test when the behaviour changes, and delete tests that no longer earn their place. A suite
+that grows with the issue count is a liability, not a safety net.
+
+**Clean, simple, human-readable code.** Small functions, honest names, comments a human can follow.
+Honour the existing architecture. Do not overengineer, and do not refactor opportunistically.
+
+**The core analysis steps belong to Tomi.** Do not change their inputs, outputs, prompts, ordering or
+semantics without explicit instruction. A proposal belongs in the issue as an argument; the code
+changes when there is an agreement.
+
+**Nobody is to blame for scope drift.** If a project grew faster than it should have, that is a
+project-management and architecture question, not an agent's failure. Do not apologise for having done
+what was asked.
