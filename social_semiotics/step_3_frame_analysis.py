@@ -1,6 +1,7 @@
+import base64
+
 import dotenv
 from openai import OpenAI
-import base64
 
 dotenv.load_dotenv()
 

@@ -1,6 +1,6 @@
-from pydantic import BaseModel, Field
-from openai import OpenAI
 import dotenv
+from openai import OpenAI
+from pydantic import BaseModel, Field
 
 dotenv.load_dotenv()
 
