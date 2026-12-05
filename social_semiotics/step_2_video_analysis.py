@@ -25,6 +25,10 @@ import logging
 import sys
 from pathlib import Path
 
+if __package__ in (None, ""):
+    # Allow the documented local invocation from the repository root (issue #436).
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from social_semiotics.qwencloud import QwenCloudError, chat_video
 from social_semiotics.step_1_preprocess import render_metadata
 
