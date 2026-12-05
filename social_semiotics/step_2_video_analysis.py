@@ -1,10 +1,39 @@
-import base64
+"""Step 2: whole-video multimodal analysis (issue #436).
 
-import dotenv
-from openai import OpenAI
+Analyse one video as a temporally unfolding multimodal ensemble using the
+Qwen Cloud OpenAI-compatible endpoint (Qwen3.8-Flash by default). The
+human-written methodological system prompt from ``system_prompts/
+step_2_video_analysis.md`` is preserved verbatim; this step only supplies
+the video and the readable preprocessing context (transcript, metadata,
+main text) so the model can produce a chronological, timestamped analysis
+with keyframe suggestions.
 
-system_prompt = """ 
-### System Prompt 
+Skip this step cleanly when there is no video — missing material is not an
+error. Only public or synthetic test media may be sent to the cloud.
+
+Usage — local test interface (not the future post schema):::
+
+    python social_semiotics/step_2_video_analysis.py --video clip.mp4 \\
+        --transcript preprocessed.md --metadata post.json --text "main text" \\
+        --output analysis.md
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+from social_semiotics.qwencloud import QwenCloudError, chat_video
+from social_semiotics.step_1_preprocess import render_metadata
+
+LOG = logging.getLogger("social_semiotics.step_2")
+
+# Canonical human-written prompt. The .md file is the editing surface; the
+# embedded copy is the exact same text used only when the file is absent.
+PROMPT_PATH = Path(__file__).parent / "system_prompts" / "step_2_video_analysis.md"
+FALLBACK_SYSTEM_PROMPT = """### System Prompt
 
 You are a political scientist specializing in Ernesto Laclau's theory of populism and multimodal social semiotics.
 
@@ -82,37 +111,117 @@ Distinguish empirical observations from interpretations.
 
 Mark uncertain observations and approximate timestamps explicitly. Do not invent speech, sounds, events or visual details.
 
-Do not conduct a comprehensive Laclauian discourse analysis. That belongs to a subsequent analytical step.
-"""
+Do not conduct a comprehensive Laclauian discourse analysis. That belongs to a subsequent analytical step."""
 
-dotenv.load_dotenv()
 
-client = OpenAI(
-    api_key=dotenv.get_key(dotenv.find_dotenv(), "LLM_API_KEY"),
-    base_url=dotenv.get_key(dotenv.find_dotenv(), "LLM_API_URL")
-)
-  
-def encode_video(video_path):
-  with open(video_path, "rb") as video_file:
-    return base64.b64encode(video_file.read()).decode("utf-8")
+def load_system_prompt() -> str:
+    """Return the human-written Step 2 methodological prompt (verbatim)."""
+    if PROMPT_PATH.exists():
+        return PROMPT_PATH.read_text(encoding="utf-8").strip()
+    LOG.warning("system_prompts/step_2_video_analysis.md not found; using embedded copy")
+    return FALLBACK_SYSTEM_PROMPT.strip()
 
-base64_video = encode_video("tynkkynen.mp4")
 
-completion = client.chat.completions.create(
-  model="qwen4-max",
-  messages=[
-    {"role": "system", "content": system_prompt},
-    {
-      "role": "user",
-      "content": [
-        {
-          "type": "video_url",
-          "video_url": {"url": f"data:video/mp4;base64,{base64_video}"},
-          "fps":2
-        },
-        {"type": "text", "text": "What scene does this video depict?"},
-      ],
-    }
-  ],
-)
-print(completion.choices[0].message.content)
+def build_user_prompt(*, transcript: str = "", main_text: str = "", metadata=None) -> str:
+    """Assemble the readable context block for the model.
+
+    Everything is labelled plain text; no schema is imposed. Values that are
+    absent are omitted so the prompt stays focused on what exists.
+    """
+    parts: list[str] = []
+    if main_text:
+        parts.append(f"Main text of the post:\n{main_text}")
+    if metadata not in (None, {}):
+        parts.append(f"Metadata:\n{render_metadata(metadata)}")
+    if transcript:
+        parts.append(f"Timestamped transcript of the spoken content:\n{transcript}")
+    if not parts:
+        parts.append("No additional source material was supplied beyond the video itself.")
+    return "\n\n".join(parts)
+
+
+def analyze_video(
+    video_path,
+    *,
+    transcript: str = "",
+    main_text: str = "",
+    metadata=None,
+    system_prompt: str | None = None,
+    model: str | None = None,
+    analyser=chat_video,
+) -> str:
+    """Analyse one video; return the readable Markdown analysis.
+
+    ``analyser`` is injectable so tests can substitute a fake chat call
+    without network access. A missing video file is reported rather than
+    treated as a transport error.
+    """
+    video = Path(video_path)
+    if not video.is_file():
+        raise QwenCloudError(f"Video file not found: {video}")
+
+    prompt = system_prompt if system_prompt is not None else load_system_prompt()
+    user_prompt = build_user_prompt(transcript=transcript, main_text=main_text, metadata=metadata)
+    return analyser(
+        video,
+        system_prompt=prompt,
+        user_prompt=user_prompt,
+        model=model,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--video", help="Path to the video (MP4 or other supported format)")
+    parser.add_argument("--transcript", help="Path to a readable transcript/preprocessing document (Step 1 output)")
+    parser.add_argument("--text", help="The post's main text content, passed verbatim")
+    parser.add_argument("--metadata", help="Path to a JSON file with arbitrary post metadata")
+    parser.add_argument("--output", default="video-analysis.md", help="Output readable analysis path")
+    parser.add_argument("--model", help="Override the Qwen Cloud chat model (default: qwen3.8-flash)")
+    parser.add_argument("--fps", type=int, default=2, help="Video sampling rate for the model (default: 2)")
+    parser.add_argument("--log-level", default="WARNING")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.WARNING))
+
+    if not args.video:
+        # The issue: skip this step when there is no video. Confirm and exit.
+        print("No video supplied; Step 2 (whole-video analysis) skipped.")
+        return 0
+    if not Path(args.video).is_file():
+        print(f"Video file not found: {args.video}; Step 2 skipped.")
+        return 0
+
+    transcript = ""
+    if args.transcript:
+        transcript = Path(args.transcript).read_text(encoding="utf-8", errors="replace")
+
+    metadata = None
+    if args.metadata:
+        metadata = json.loads(Path(args.metadata).read_text(encoding="utf-8"))
+
+    try:
+        analysis = analyze_video(
+            args.video,
+            transcript=transcript,
+            main_text=args.text or "",
+            metadata=metadata,
+            model=args.model,
+        )
+    except QwenCloudError as exc:
+        print(f"Step 2 failed: {exc}", file=sys.stderr)
+        return 1
+
+    document = "# Multimodal social semiotics — Step 2 whole-video analysis\n\n"
+    document += f"- Source video: `{args.video}`\n"
+    if transcript:
+        document += "- Transcript source: `" + args.transcript + "`\n"
+    document += "\n" + analysis + "\n"
+
+    Path(args.output).write_text(document, encoding="utf-8")
+    print(f"Wrote {args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

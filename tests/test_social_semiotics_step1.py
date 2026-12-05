@@ -216,7 +216,10 @@ def test_transcription_readable_falls_back_to_plain_text():
 # ------------------------------------------------- ASR transport
 
 
-def test_transcribe_audio_missing_file(tmp_path):
+def test_transcribe_audio_missing_file(tmp_path, monkeypatch):
+    # Auth is checked first by design; give the test a key so the file check
+    # is what fires (works in key-less CI).
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
     with pytest.raises(QwenCloudError, match="not found"):
         transcribe_audio(tmp_path / "nope.wav")
 
@@ -303,6 +306,23 @@ def _fake_transcriber(path: Path) -> Transcription:
         model="fake-asr",
         sentences=[Sentence(text="synthetic transcript", begin_s=0.0, end_s=3.0)],
     )
+
+
+def test_preprocess_one_sync_backend_dict_wrapper_carries_text(tmp_path):
+    # The sync backend (QWEN_ASR_BACKEND=sync) returns a {"transcripts": ...}
+    # wrapper; the result dict must expose the readable text too.
+    post = tmp_path / "post"
+    post.mkdir()
+    (post / "voice.mp3").write_bytes(b"fake-mp3")
+
+    out = tmp_path / "out.md"
+    results = preprocess_one(
+        post,
+        output=out,
+        transcribe=lambda path: {"transcripts": "[   0.84s ->   11.98s] okay"},
+    )
+    assert results["transcripts"][0]["text"] == "[   0.84s ->   11.98s] okay"
+    assert "okay" in out.read_text(encoding="utf-8")
 
 
 def test_preprocess_one_handles_present_and_absent_modalities(tmp_path):
