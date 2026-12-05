@@ -127,3 +127,48 @@ Module-local processing status/ready/exported bookkeeping from #436 is not input
 ## Scope
 
 This defines only the incoming format. No collector overhaul, universal 17-field contract enforcement, download scheduling, output projection, database migration, new analytical methods or production changes. The existing format and API of the EP24 pipeline and the immutable legacy branch remain unaffected.
+
+## Source importer and semantic profile v1 (#445)
+
+From the repository root, using authorized local storage and an explicit project:
+
+```bash
+python social_semiotics/import_sources.py --csv data/finland.csv --project EP24 --country FI --limit 5 --output data/finland-normalized.json --jsonld-output data/finland-graph.jsonld
+python social_semiotics/import_sources.py --mongo-collection laclaugpt_fi27_tiktok_data_collection --project FI27 --limit 5 --output data/fi27-normalized.json
+```
+
+MongoDB requires pymongo and explicitly configured environment variables
+`LACLAUGPT_MONGODB_URI` and `LACLAUGPT_MONGODB_DB`. Use a read-only account
+and a collection dedicated to the selected project. The importer never writes to
+MongoDB or changes processing state. It collapses identical records within the
+sample and rejects conflicting duplicates. Output files are create-only in the
+ignored data/ directory; choose a fresh filename for another run. Protect that
+directory with the same access controls as original records.
+
+The optional local JSON-LD projection is deliberately small:
+
+| Canonical input | Semantic term |
+|---|---|
+| Source item | PROV Entity and Schema.org CreativeWork; SocialMediaPosting only for known social platforms; EP24 recording is VideoObject, not a post |
+| Project and native ID | DCTerms isPartOf, identifier |
+| Platform, original locator | DCTerms source, Schema.org url |
+| Main text, title, language | Schema.org text, name, inLanguage |
+| Actual publication/creation date | Schema.org datePublished/dateCreated (never source_date or collected_at) |
+| Typed attachment | Schema.org associatedMedia with VideoObject, AudioObject, ImageObject or MediaObject |
+
+Other recording metadata, researcher annotations, notes and storage references
+remain in the canonical JSON, not in the graph projection. No private media
+paths are emitted as graph links. The graph still contains source text and
+possibly sensitive source URLs: never publish it automatically. All graph IDs
+are deterministic local SHA-256 URNs based on project, source type and local ID
+or stable original URL. These are provisional until shared identity rules in
+LaclauGPT #163 are approved; they are not anonymization. No cross-project entity
+resolution or remote context is used.
+
+For preprocessing, take an individual normalized record, pass source_text as
+`--text` and relevant metadata plus separately labelled researcher note in a
+JSON file via `--metadata`. Resolve its attachments to an authorized local
+directory first, then pass that directory via `--input`. For text-only input,
+use an empty attachment directory. The existing Step 1 and later steps are
+unchanged; no media is fetched or uploaded by this importer. Existing CSV,
+SQLite and MongoDB analysis storage remain unchanged.
