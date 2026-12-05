@@ -1,25 +1,160 @@
-import dotenv
-from openai import OpenAI
-from pydantic import BaseModel, Field
+"""Step 5: postprocess — structured output from the readable analysis (#436).
 
-dotenv.load_dotenv()
+Use a smaller model (default ``qwen3.6-flash``; exact model selectable later
+per the issue, override with ``LACLAUGPT_QWENCLOUD_POSTPROCESS_MODEL``) to
+convert the Step 4 readable analysis into a minimal JSON envelope *without
+adding interpretations or replacing the original readable analysis*.
 
-client = OpenAI(
-    api_key=dotenv.get_key(dotenv.find_dotenv(), "LLM_API_KEY"),
-    base_url=dotenv.get_key(dotenv.find_dotenv(), "LLM_API_URL")
-)
+The human-written system prompt from ``system_prompts/step_5_postprocess.md``
+is preserved verbatim. Per the issue the structure stays minimal: the JSON
+holds the full readable analysis verbatim under ``analysis``. No analytical
+categories, codebooks or formal input schema are invented here; a downstream
+cleaning process (outside this module) may structure the content further.
 
-class UserInfo(BaseModel):
-  name: str = Field(description="User name")
-  age: int = Field(description="User age in years")
+Usage — local test interface (not the future post schema):::
 
-completion = client.chat.completions.parse(
-  model="qwen4-max",
-  messages=[
-    {"role": "system", "content": "Extract name and age information."},
-    {"role": "user", "content": "My name is Liu Wu, I'm 25 years old."},
-  ],
-  response_format=UserInfo,          # <-- pass the Pydantic class directly
-)
-result = completion.choices[0].message.parsed
-print(f"Name: {result.name}, Age: {result.age}")
+    python social_semiotics/step_5_postprocess.py \\
+        --analysis social-semiotics.md --output postprocessed.json
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+from social_semiotics.qwencloud import QwenCloudError, chat_text
+
+LOG = logging.getLogger("social_semiotics.step_5")
+
+PROMPT_PATH = Path(__file__).parent / "system_prompts" / "step_5_postprocess.md"
+FALLBACK_SYSTEM_PROMPT = """## System Prompt
+
+You are a data formatting assistant.
+
+Convert the supplied Multimodal Social Semiotic Analysis of Populism into valid JSON according to the supplied schema.
+
+Do not perform any new analysis.
+
+Do not add, remove, reinterpret or modify scientific observations or interpretations.
+
+Preserve:
+- Original-language quotations.
+- Timestamps.
+- References to evidence.
+- Distinctions between observations and interpretations.
+- Uncertainties and alternative interpretations.
+
+Use null for missing scalar values and empty arrays for missing lists.
+
+Return only valid JSON.
+
+Do not include Markdown, explanatory text or code fences."""
+
+# Minimal structured envelope: the complete readable analysis, verbatim.
+SCHEMA_DESCRIPTION = """{
+  "analysis": "the complete readable analysis, verbatim, as a single JSON string"
+}"""
+
+DEFAULT_POSTPROCESS_MODEL = "qwen3.6-flash"
+
+
+def load_system_prompt() -> str:
+    """Return the human-written Step 5 formatting prompt (verbatim)."""
+    if PROMPT_PATH.exists():
+        return PROMPT_PATH.read_text(encoding="utf-8").strip()
+    LOG.warning("system_prompts/step_5_postprocess.md not found; using embedded copy")
+    return FALLBACK_SYSTEM_PROMPT.strip()
+
+
+def build_user_prompt(analysis: str) -> str:
+    """Supply the analysis and the minimal schema to the formatting model."""
+    return (
+        "Multimodal Social Semiotic Analysis of Populism:\n\n"
+        f"{analysis}\n\n"
+        "Schema:\n"
+        f"{SCHEMA_DESCRIPTION}\n"
+    )
+
+
+def postprocess(
+    analysis: str,
+    *,
+    system_prompt: str | None = None,
+    model: str | None = None,
+    analyser=chat_text,
+) -> dict:
+    """Convert the readable analysis into the minimal structured output.
+
+    ``analyser`` is injectable for tests. The returned dict is parsed from
+    the model's JSON; the analysis text is preserved verbatim inside it.
+    """
+    prompt = system_prompt if system_prompt is not None else load_system_prompt()
+    resolved_model = (
+        model
+        or os_getenv("LACLAUGPT_QWENCLOUD_POSTPROCESS_MODEL")
+        or DEFAULT_POSTPROCESS_MODEL
+    )
+    raw = analyser(prompt, build_user_prompt(analysis), model=resolved_model)
+    return parse_json(raw)
+
+
+def os_getenv(name: str) -> str | None:
+    """Small indirection so tests can monkeypatch the model resolution."""
+    import os
+
+    return os.getenv(name)
+
+
+def parse_json(raw: str) -> dict:
+    """Parse the model's JSON, tolerating accidental code fences."""
+    text = raw.strip()
+    if text.startswith("```"):
+        # A formatting model may still wrap; strip one fenced block.
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].startswith("```"):
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise QwenCloudError(f"Step 5 model returned invalid JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise QwenCloudError("Step 5 structured output must be a JSON object")
+    return parsed
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--analysis", required=True, help="Path to the readable analysis (Step 4 output)")
+    parser.add_argument("--output", default="postprocessed.json", help="Output structured JSON path")
+    parser.add_argument("--model", help="Override the smaller postprocess model (default: qwen3.6-flash)")
+    parser.add_argument("--log-level", default="WARNING")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.WARNING))
+
+    analysis_path = Path(args.analysis)
+    if not analysis_path.is_file():
+        print(f"Analysis file not found: {analysis_path}", file=sys.stderr)
+        return 1
+    analysis = analysis_path.read_text(encoding="utf-8")
+
+    try:
+        structured = postprocess(analysis, model=args.model)
+    except QwenCloudError as exc:
+        print(f"Step 5 failed: {exc}", file=sys.stderr)
+        return 1
+
+    Path(args.output).write_text(
+        json.dumps(structured, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"Wrote {args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -308,6 +308,23 @@ def _fake_transcriber(path: Path) -> Transcription:
     )
 
 
+def test_preprocess_one_sync_backend_dict_wrapper_carries_text(tmp_path):
+    # The sync backend (QWEN_ASR_BACKEND=sync) returns a {"transcripts": ...}
+    # wrapper; the result dict must expose the readable text too.
+    post = tmp_path / "post"
+    post.mkdir()
+    (post / "voice.mp3").write_bytes(b"fake-mp3")
+
+    out = tmp_path / "out.md"
+    results = preprocess_one(
+        post,
+        output=out,
+        transcribe=lambda path: {"transcripts": "[   0.84s ->   11.98s] okay"},
+    )
+    assert results["transcripts"][0]["text"] == "[   0.84s ->   11.98s] okay"
+    assert "okay" in out.read_text(encoding="utf-8")
+
+
 def test_preprocess_one_handles_present_and_absent_modalities(tmp_path):
     post = tmp_path / "post"
     post.mkdir()

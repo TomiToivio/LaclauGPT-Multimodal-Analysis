@@ -304,6 +304,10 @@ def preprocess_one(
                     ],
                 }
             )
+            if results["transcripts"][-1]["text"] is None and isinstance(tr, dict):
+                # sync backend returns a {"transcripts": readable text} wrapper;
+                # expose the readable text in the result dict as well.
+                results["transcripts"][-1]["text"] = tr.get("transcripts")
             if isinstance(tr, Transcription):
                 section_lines.append(tr.as_readable_text() or "_no speech detected_")
             elif isinstance(tr, dict):
