@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_ASR_MODEL = "qwen-audio-3.0-asr-flash"
+DEFAULT_CHAT_MODEL = "qwen3.8-flash"
 DEFAULT_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 
 
@@ -241,3 +242,90 @@ def transcribe_audio(path: str | Path) -> Transcription:
             f"Qwen Cloud ASR error {payload.get('code')}: {payload.get('message', '')[:500]}"
         )
     return _parse_response(payload, model)
+
+
+# --------------------------------------------------------------------------
+# OpenAI-compatible multimodal chat (Step 2: whole-video analysis)
+
+
+def chat_video(
+    video_path: str | Path,
+    *,
+    system_prompt: str,
+    user_prompt: str,
+    model: str | None = None,
+    fps: int = 2,
+    max_tokens: int | None = None,
+) -> str:
+    """Analyse one whole video through the OpenAI-compatible chat endpoint.
+
+    The video is sent as a base64 ``video_url`` data URI (the format the Qwen
+    Cloud OpenAI-compatible endpoint accepts; verified live 2026-12-05 with a
+    synthetic MP4 on ``qwen3.8-flash``). ``system_prompt`` carries the
+    human-written methodological prompt; ``user_prompt`` carries the readable
+    preprocessing context (transcript, metadata, main text). Returns the
+    assistant's text. Raises :class:`QwenCloudError` on config/transport/
+    service errors.
+
+    Model resolution: ``model`` argument, else ``LACLAUGPT_QWENCLOUD_CHAT_MODEL``,
+    else ``qwen3.8-flash``. If ``enable_thinking`` is not explicitly disabled
+    through ``LACLAUGPT_QWENCLOUD_ENABLE_THINKING``, thinking is kept off for
+    readable step output (mirrors the human ``laclaugpt_multimodal.py`` probe).
+    """
+    video_path = Path(video_path)
+    key = _api_key()  # config errors first (documented in transcribe_audio)
+    if not video_path.is_file():
+        raise QwenCloudError(f"Video file not found: {video_path}")
+
+    base = _base_url()
+    resolved_model = model or os.getenv("LACLAUGPT_QWENCLOUD_CHAT_MODEL") or DEFAULT_CHAT_MODEL
+    endpoint = base + "/chat/completions"
+
+    video_b64 = base64.b64encode(video_path.read_bytes()).decode("ascii")
+    content: list[dict[str, Any]] = [
+        {
+            "type": "video_url",
+            "video_url": {"url": f"data:video/mp4;base64,{video_b64}"},
+            "fps": fps,
+        },
+        {"type": "text", "text": user_prompt},
+    ]
+    body: dict[str, Any] = {
+        "model": resolved_model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": content},
+        ],
+    }
+    if max_tokens is not None:
+        body["max_tokens"] = max_tokens
+    if os.getenv("LACLAUGPT_QWENCLOUD_ENABLE_THINKING", "").lower() not in ("1", "true", "yes"):
+        body["extra_body"] = {"enable_thinking": False}
+
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(body).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=int(os.getenv("LACLAUGPT_QWENCLOUD_TIMEOUT", "300"))) as resp:
+            payload: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", "replace")
+        raise QwenCloudError(f"Qwen Cloud chat HTTP {exc.code}: {raw[:500]}") from exc
+    except urllib.error.URLError as exc:
+        raise QwenCloudError(f"Qwen Cloud chat transport error: {exc}") from exc
+
+    if isinstance(payload, dict) and payload.get("error"):
+        raise QwenCloudError(
+            f"Qwen Cloud chat error {payload['error'].get('code', '')}: "
+            f"{payload['error'].get('message', '')[:500]}"
+        )
+    try:
+        return payload["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise QwenCloudError(f"Unexpected chat response shape: {str(payload)[:300]}") from exc

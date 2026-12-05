@@ -216,7 +216,10 @@ def test_transcription_readable_falls_back_to_plain_text():
 # ------------------------------------------------- ASR transport
 
 
-def test_transcribe_audio_missing_file(tmp_path):
+def test_transcribe_audio_missing_file(tmp_path, monkeypatch):
+    # Auth is checked first by design; give the test a key so the file check
+    # is what fires (works in key-less CI).
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
     with pytest.raises(QwenCloudError, match="not found"):
         transcribe_audio(tmp_path / "nope.wav")
 
