@@ -2,6 +2,11 @@
 
 This document defines the storage architecture for the active EP2024 reprocessing work on CSC Roihu.
 
+
+## Digital ethnography exemption (issue #438)
+
+The universal MongoDB source-record contract applies to material acquired through LaclauGPT Data Collection, not the manually collected EP24 screen recordings processed here. Preserve every existing recording, available metadata, researcher note, stable legacy identifier and CSV field. Original platform URLs/IDs, extracted source JSON and automated media-downloader state are not prerequisites; do not invent them, rescrape, backfill or apply the universal MongoDB validator to the EP24 collections. The existing Allas on-demand workflow, MongoDB research store and Redis coordination remain unchanged. Other manually collected digital ethnography follows the same exemption without relaxing privacy or provenance requirements. See [issue #438](https://github.com/TomiToivio/LaclauGPT-Multimodal-Analysis/issues/438) and [shared storage contract tracking](https://github.com/TomiToivio/LaclauGPT/issues/161).
+
 ## Canonical roles
 
 - **Pandas CSV/DataFrames**: canonical human-readable input/output and legacy-compatible research interchange.
