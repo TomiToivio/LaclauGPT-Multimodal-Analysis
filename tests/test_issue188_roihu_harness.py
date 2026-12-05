@@ -34,7 +34,13 @@ def test_all_first_six_jobs_use_current_roihu_contract():
         assert "LACLAUGPT_MULTIMODAL_PUBLIC_ROOT" in text
         assert 'dirname "${BASH_SOURCE[0]}"' not in text
         assert "roihu_preflight" in text
-        assert 'srun --ntasks=1 python3' in text
+        # Step 3 runs the vLLM test venv because it needs the vLLM stack for
+        # whole-video analysis (commit e3a6183); every other step uses the
+        # plain interpreter. Both are still one task invoking the orchestrator.
+        if name == "step_3_roihu_video.sbatch":
+            assert '--ntasks=1 "${LACLAUGPT_VLLM_TEST_VENV}/bin/python"' in text
+        else:
+            assert "srun --ntasks=1 python3" in text
 
 def test_private_configuration_is_not_embedded_in_new_harness():
     for path in [
