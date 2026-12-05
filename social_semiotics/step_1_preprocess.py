@@ -7,15 +7,15 @@ main text and arbitrary JSON metadata.
 
 Two Qwen Cloud ASR backends are supported:
 
-- ``async`` (default): Fun-ASR uses the native Qwen Cloud async API and
-  temporary private uploads (``QWEN_ASR_MODEL``, default ``fun-asr``).
-  The issue names Fun-ASR as the transcription model.
-- ``sync``: DashScope-native synchronous generation endpoint with base64
-  audio (``LACLAUGPT_QWENCLOUD_ASR_MODEL``, default
-  ``qwen-audio-3.0-asr-flash``), verified live 2026-12-05 on the Token Plan
-  workspace; returns sentence/word timestamps normalized to seconds.
+- ``sync`` (default): DashScope-native synchronous generation endpoint with
+  base64 audio (``LACLAUGPT_QWENCLOUD_ASR_MODEL``, default
+  ``qwen-audio-3.0-asr-flash``), verified live on the Token Plan workspace;
+  returns sentence/word timestamps normalized to seconds.
+- ``async``: Fun-ASR uses the native Qwen Cloud async API and temporary
+  private uploads (``QWEN_ASR_MODEL``, default ``fun-asr``) for workspaces
+  that expose that model.
 
-Select with ``QWEN_ASR_BACKEND=async|sync``. Only send public or synthetic
+Select with ``QWEN_ASR_BACKEND=sync|async``. Only send public or synthetic
 test media to the cloud. Credentials come from the environment
 (``DASHSCOPE_API_KEY`` / ``LACLAUGPT_QWENCLOUD_API_KEY``); nothing
 machine-specific is hardcoded.
@@ -48,10 +48,15 @@ if __package__ in (None, ""):
     # from the repository root without PYTHONPATH (issue #436 local-test interface).
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import httpx
-from pypdf import PdfReader
+try:  # optional dependency: only the async Fun-ASR backend needs httpx
+    import httpx
+except ImportError:  # pragma: no cover - environment dependent
+    httpx = None
 
+from social_semiotics import allas as allas_media
+from social_semiotics.logging_setup import setup_logging
 from social_semiotics.qwencloud import QwenCloudError, Transcription, transcribe_audio
+from social_semiotics.storage import StepResultWriter, out_dir
 
 LOG = logging.getLogger("social_semiotics.step_1")
 
@@ -93,6 +98,11 @@ def kind_of(path: Path) -> str:
 
 def extract_pdf_text(path):
     """Extract the existing text layer, keeping page order (no OCR)."""
+    try:
+        from pypdf import PdfReader  # optional dependency, only needed for PDFs
+    except ImportError as exc:  # pragma: no cover - environment dependent
+        raise RuntimeError("PDF text extraction needs the 'pypdf' package; "
+                           "install it (pip install pypdf) before running Step 1 on PDFs.") from exc
     return "\n\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
 
 
@@ -164,18 +174,46 @@ def upload_media(client, path, api_url, headers, model):
     return f"oss://{key}"
 
 
+def _api_base_from_env() -> str | None:
+    """Derive ``https://<host>/api/v1`` from the configured workspace base URL.
+
+    ``DASHSCOPE_BASE_URL``/``LACLAUGPT_QWENCLOUD_BASE_URL`` point at the
+    OpenAI-compatible ``/compatible-mode/v1`` path; the native asynchronous ASR
+    API of the same workspace lives at ``/api/v1``. Returns ``None`` when no
+    base URL is configured, so the documented public default still applies.
+    """
+    base = (os.environ.get("LACLAUGPT_QWENCLOUD_BASE_URL")
+            or os.environ.get("DASHSCOPE_BASE_URL") or "")
+    if not base:
+        return None
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(base)
+    if not parts.scheme or not parts.netloc:
+        return None
+    return f"{parts.scheme}://{parts.netloc}/api/v1"
+
+
 def transcribe_media(source, timeout_seconds=3600):
     """Return original ASR JSON including sentence/word timestamps.
 
     Accept a local MP3/MP4 (or other supported media) or an existing HTTPS URL.
     Do not send API credentials to the upload host or transcript download URL.
     """
-    api_key = os.environ.get("DASHSCOPE_API_KEY")
+    import httpx  # local binding keeps the module-level import optional
+
+    api_key = (os.environ.get("LACLAUGPT_QWENCLOUD_API_KEY")
+               or os.environ.get("DASHSCOPE_API_KEY"))
     if not api_key:
-        raise RuntimeError("Set DASHSCOPE_API_KEY before transcribing media")
-    api_url = os.environ.get(
-        "QWEN_ASR_API_URL", "https://ap-southeast-1.maas.qwencloudapi.com/api/v1"
-    ).rstrip("/")
+        raise RuntimeError("Set DASHSCOPE_API_KEY (or LACLAUGPT_QWENCLOUD_API_KEY) "
+                           "before transcribing media")
+    # Derive the API host from the configured workspace base URL when set, so a
+    # Token Plan workspace is not silently sent to the public ap-southeast-1
+    # host (which answers 401). Explicit QWEN_ASR_API_URL still wins.
+    api_url = os.environ.get("QWEN_ASR_API_URL") or _api_base_from_env() or (
+        "https://ap-southeast-1.maas.qwencloudapi.com/api/v1"
+    )
+    api_url = api_url.rstrip("/")
     model = os.environ.get("QWEN_ASR_MODEL", "fun-asr")
     headers = {"Authorization": f"Bearer {api_key}"}
     source = str(source)
@@ -221,13 +259,12 @@ def transcribe_media(source, timeout_seconds=3600):
 def transcribe_media_any(source, timeout_seconds=3600):
     """Dispatch between the async Fun-ASR path and the verified sync path.
 
-    ``QWEN_ASR_BACKEND=sync`` selects the DashScope-native synchronous
-    endpoint (``social_semiotics.qwencloud.transcribe_audio``), which was
-    verified live 2026-12-05 on the Token Plan workspace and returns a parsed
-    :class:`~social_semiotics.qwencloud.Transcription`. The default ``async``
-    path keeps the issue's named Fun-ASR flow.
+    The default ``sync`` path (``social_semiotics.qwencloud.transcribe_audio``)
+    is the one verified live on the Token Plan workspace, where the only
+    available ASR model is ``qwen-audio-3.0-asr-flash``. ``QWEN_ASR_BACKEND=async``
+    selects the issue's named Fun-ASR flow for workspaces that expose it.
     """
-    if os.environ.get("QWEN_ASR_BACKEND", "async").lower() == "sync":
+    if os.environ.get("QWEN_ASR_BACKEND", "sync").lower() != "async":
         return {"transcripts": transcribe_audio(source).as_readable_text()}
     return transcribe_media(source, timeout_seconds=timeout_seconds)
 
@@ -352,6 +389,130 @@ def preprocess_one(
 
 
 # --------------------------------------------------------------------------
+# EP24 country-dataset mode: one CSV row = one post.
+#
+# Legacy EP24 dataframes (mobile_graph_<cc>.csv) carry one recorded post per
+# row: the media path, the Whisper transcript already produced by the legacy
+# pipeline, and all prior analysis columns. This mode turns selected rows into
+# Step 1 posts so the new module can be tested on real samples without
+# re-inventing an input schema: the row itself is the metadata.
+
+#: Columns used, in order of preference, to locate the media for a row.
+MEDIA_COLUMN_CANDIDATES = ("allas_filename", "video_filename", "video_url", "media_url")
+
+
+def row_media_key(row: dict[str, Any]) -> str:
+    """First non-empty media reference in a legacy EP24 row."""
+    for column in MEDIA_COLUMN_CANDIDATES:
+        value = str(row.get(column, "") or "").strip()
+        if value:
+            return value
+    return ""
+
+
+def row_source_id(row: dict[str, Any], fallback_index: int) -> str:
+    """Stable identifier for one EP24 row (never invented from content)."""
+    for column in ("video_file", "video_id", "allas_filename", "video_filename"):
+        value = str(row.get(column, "") or "").strip()
+        if value:
+            return Path(value).name if "/" in value else value
+    return f"row_{fallback_index:05d}"
+
+
+def run_dataset(
+    csv_path: Path,
+    *,
+    output_dir: Path,
+    limit: int | None = None,
+    fetch_media: bool = True,
+    save: bool = True,
+    metadata_columns: list[str] | None = None,
+    transcribe: Any = None,
+) -> dict[str, Any]:
+    """Preprocess an EP24 country CSV, one row per post.
+
+    Each row becomes a post directory containing the downloaded media (when
+    available) and a metadata JSON built from the row's own columns. The
+    readable markdown document is written per post; a summary CSV and the
+    SQLite/MongoDB stores record the outcome.
+    """
+    import csv as csv_mod
+
+    if not csv_path.is_file():
+        raise FileNotFoundError(f"dataset CSV not found: {csv_path}")
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    writer = StepResultWriter(step="1") if save else None
+    transcription_fn = transcribe if transcribe is not None else transcribe_media_any
+
+    with csv_path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv_mod.DictReader(handle))
+    if limit is not None:
+        rows = rows[:limit]
+    LOG.info("dataset %s: %d row(s), output %s", csv_path, len(rows), output_dir)
+
+    summary: dict[str, Any] = {"csv": str(csv_path), "rows": len(rows),
+                               "processed": 0, "media_missing": 0, "failed": 0}
+
+    for index, row in enumerate(rows, start=1):
+        source_id = row_source_id(row, index)
+        post_dir = output_dir / source_id.replace("/", "_")
+        post_dir.mkdir(parents=True, exist_ok=True)
+        LOG.info("[%d/%d] %s", index, len(rows), source_id)
+
+        media_key = row_media_key(row)
+        media_local: Path | None = None
+        if media_key and fetch_media:
+            media_local = allas_media.fetch(media_key)
+            if media_local is None:
+                summary["media_missing"] += 1
+                LOG.warning("[%d/%d] media unavailable: %s", index, len(rows), media_key)
+        elif media_key:
+            LOG.info("[%d/%d] media fetch disabled (%s)", index, len(rows), media_key)
+
+        if media_local is not None and media_local.is_file():
+            shutil.copy2(media_local, post_dir / media_local.name)
+
+        metadata = {key: value for key, value in row.items() if str(value or "").strip()}
+        if metadata_columns:
+            metadata = {k: metadata[k] for k in metadata_columns if k in metadata}
+        metadata_path = post_dir / "metadata.json"
+        metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2),
+                                 encoding="utf-8")
+
+        main_text = str(row.get("whisper_transcript", "") or "").strip() or None
+        document = post_dir / "preprocessed.md"
+        try:
+            result = preprocess_one(post_dir, output=document, metadata=metadata,
+                                    main_text=main_text, transcribe=transcription_fn)
+            summary["processed"] += 1
+        except Exception as exc:  # noqa: BLE001 - one bad row must not kill the run
+            summary["failed"] += 1
+            LOG.error("[%d/%d] preprocessing failed for %s: %s", index, len(rows), source_id, exc)
+            if writer is not None:
+                writer.save(source_id, {"error": str(exc)},
+                            readable=None, csv_row={"status": "error", "error": str(exc)})
+            continue
+
+        if writer is not None:
+            writer.save(source_id,
+                        {"attachments": result["attachments"],
+                         "transcripts": result["transcripts"],
+                         "document": str(document)},
+                        readable=document.read_text(encoding="utf-8"),
+                        csv_row={"status": "ok",
+                                 "media": media_key,
+                                 "document": str(document)})
+
+    if writer is not None:
+        summary["csv_results"] = str(writer.finish() or "")
+    LOG.info("dataset done: %s", summary)
+    return summary
+
+
+# --------------------------------------------------------------------------
 # CLI
 
 
@@ -359,6 +520,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", nargs="+",
                         help="Directory or files containing the post's attachments")
+    parser.add_argument("--csv", type=Path,
+                        help="EP24 country dataset CSV (one row per post); enables dataset mode")
+    parser.add_argument("--limit", type=int, default=None,
+                        help="Dataset mode: process only the first N rows")
+    parser.add_argument("--no-fetch-media", action="store_true",
+                        help="Dataset mode: do not download media from CSC Allas")
+    parser.add_argument("--no-save", action="store_true",
+                        help="Dataset mode: skip MongoDB/SQLite/CSV result stores")
+    parser.add_argument("--output-dir", type=Path, default=None,
+                        help="Directory for per-post outputs (default: social_semiotics/out)")
     parser.add_argument("--output", default="preprocessed.md", help="Output readable document path")
     parser.add_argument("--metadata", help="Path to a JSON file with arbitrary post metadata")
     parser.add_argument("--text", help="The post's main text content, passed verbatim")
@@ -366,13 +537,25 @@ def main(argv: list[str] | None = None) -> int:
                         help="Legacy test interface: an explicit PDF attachment")
     parser.add_argument("--media", action="append", default=[],
                         help="Legacy test interface: an explicit media attachment")
-    parser.add_argument("--log-level", default="WARNING")
+    parser.add_argument("--log-level", default="INFO")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.WARNING))
+    setup_logging("step_1", args.log_level)
+
+    if args.csv:
+        output_dir = Path(args.output_dir or out_dir()) / "dataset"
+        summary = run_dataset(
+            args.csv,
+            output_dir=output_dir,
+            limit=args.limit,
+            fetch_media=not args.no_fetch_media,
+            save=not args.no_save,
+        )
+        print("Dataset summary:", json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0 if summary["failed"] == 0 else 1
 
     if not args.input and not (args.text or args.metadata or args.pdf or args.media):
-        parser.error("nothing to do; pass --input, or the legacy --text/--metadata/--pdf/--media flags")
+        parser.error("nothing to do; pass --csv, --input, or the legacy --text/--metadata/--pdf/--media flags")
 
     metadata: Any = None
     if args.metadata:

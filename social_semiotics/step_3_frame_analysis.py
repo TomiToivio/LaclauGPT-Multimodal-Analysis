@@ -27,8 +27,10 @@ if __package__ in (None, ""):
     # Allow the documented local invocation from the repository root (issue #436).
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from social_semiotics.logging_setup import setup_logging
 from social_semiotics.qwencloud import QwenCloudError, chat_image
 from social_semiotics.step_1_preprocess import render_metadata
+from social_semiotics.storage import save_step_result
 
 LOG = logging.getLogger("social_semiotics.step_3")
 
@@ -168,10 +170,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--metadata", help="Path to a JSON file with arbitrary post metadata")
     parser.add_argument("--output", default="frame-analysis.md", help="Output readable analysis path")
     parser.add_argument("--model", help="Override the Qwen Cloud chat model (default: qwen3.8-flash)")
-    parser.add_argument("--log-level", default="WARNING")
+    parser.add_argument("--log-level", default="INFO")
+    parser.add_argument("--no-save", action="store_true",
+                        help="Skip MongoDB/SQLite/CSV result storage for this run")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.WARNING))
+    setup_logging("step_3", args.log_level)
 
     if not args.image:
         print("No images supplied; Step 3 (image/frame analysis) skipped.")
@@ -206,6 +210,15 @@ def main(argv: list[str] | None = None) -> int:
 
     Path(args.output).write_text("\n".join(sections), encoding="utf-8")
     print(f"Wrote {args.output}")
+    if not args.no_save:
+        for image in args.image:
+            save_step_result(
+                "3",
+                source_id=Path(image).name,
+                payload={"image": image, "model": args.model},
+                readable="\n".join(sections),
+                csv_row={"image": image, "output": args.output},
+            )
     return 0
 
 

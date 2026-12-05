@@ -31,8 +31,10 @@ if __package__ in (None, ""):
     # Allow the documented local invocation from the repository root (issue #436).
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from social_semiotics.logging_setup import setup_logging
 from social_semiotics.qwencloud import QwenCloudError, chat_text
 from social_semiotics.step_1_preprocess import render_metadata
+from social_semiotics.storage import save_step_result
 
 LOG = logging.getLogger("social_semiotics.step_4")
 
@@ -281,10 +283,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="Path to one Step 3 frame analysis; repeat for multiple frames")
     parser.add_argument("--output", default="social-semiotics.md", help="Output readable analysis path")
     parser.add_argument("--model", help="Override the Qwen Cloud chat model (default: qwen3.8-flash)")
-    parser.add_argument("--log-level", default="WARNING")
+    parser.add_argument("--log-level", default="INFO")
+    parser.add_argument("--no-save", action="store_true",
+                        help="Skip MongoDB/SQLite/CSV result storage for this run")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.WARNING))
+    setup_logging("step_4", args.log_level)
 
     metadata = None
     if args.metadata:
@@ -310,6 +314,15 @@ def main(argv: list[str] | None = None) -> int:
 
     Path(args.output).write_text(document, encoding="utf-8")
     print(f"Wrote {args.output}")
+    if not args.no_save:
+        save_step_result(
+            "4",
+            source_id=Path(args.output).stem,
+            payload={"transcript": args.transcript, "video_analysis": args.video_analysis,
+                     "frames": args.frame_analysis, "characters": len(analysis)},
+            readable=document,
+            csv_row={"output": args.output, "characters": len(analysis)},
+        )
     return 0
 
 
