@@ -43,6 +43,11 @@ import time
 from pathlib import Path
 from typing import Any
 
+if __package__ in (None, ""):
+    # Allow the documented local invocation `python social_semiotics/step_1_preprocess.py`
+    # from the repository root without PYTHONPATH (issue #436 local-test interface).
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import httpx
 from pypdf import PdfReader
 
@@ -378,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.text is not None:
             print("Source text:\n" + args.text)
         if args.metadata is not None:
-            metadata = json.loads(args.metadata.read_text(encoding="utf-8"))
+            metadata = json.loads(Path(args.metadata).read_text(encoding="utf-8"))
             print("Metadata:\n" + readable_metadata(metadata))
         for pdf in args.pdf:
             print(f"PDF: {pdf.name}\n" + extract_pdf_text(pdf))

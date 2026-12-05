@@ -26,6 +26,7 @@ from social_semiotics.qwencloud import (
 from social_semiotics.step_1_preprocess import (
     extract_text_with_pdf_library,
     kind_of,
+    main,
     preprocess_one,
     render_metadata,
 )
@@ -385,3 +386,21 @@ def test_render_metadata_does_not_invent_schema_for_arbitrary_json(tmp_path):
     rendered = render_metadata([{"k": 1}, {"k": 2}])
     assert "k: 1" in rendered
     assert "k: 2" in rendered
+
+
+def test_legacy_cli_metadata_pdf_text(tmp_path, capsys):
+    """The documented local invocation — ``--text --pdf --metadata`` with no key — works.
+
+    Regression for issue #436: ``main()`` read ``args.metadata.read_text`` while
+    argparse hands out a ``str``, so every metadata-flag run crashed after the PDFs.
+    """
+    pdf = make_tiny_pdf(tmp_path / "note.pdf", text="The panel says no.")
+    meta = tmp_path / "meta.json"
+    meta.write_text(json.dumps({"author": "synthetic@example.com", "nested": {"a": 1}}),
+                    encoding="utf-8")
+    rc = main(["--text", "Main post text.", "--pdf", str(pdf), "--metadata", str(meta)])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "Source text:\nMain post text." in out
+    assert '"author": "synthetic@example.com"' in out
+    assert "The panel says no." in out
