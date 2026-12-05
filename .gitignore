@@ -202,6 +202,23 @@ logs/
 whisper/
 ep24_*.csv
 
+# Multimodal social semiotics local data (legacy EP24 country dataframes,
+# downloaded video/audio, intermediate step results). These are research data
+# and must never be committed to the public repository.
+data/
+social_semiotics/out/
+social_semiotics/*.sqlite3
+social_semiotics/*.sqlite
+social_semiotics/*.db
+*.mp4
+*.mp3
+*.m4a
+*.wav
+*.webm
+*.mov
+fi_sample*.csv
+mobile_graph_*.csv
+
 # Roihu bootstrap virtualenv (created by scripts/roihu/install_roihu.sh)
 .venv-roihu-gpu/
 
