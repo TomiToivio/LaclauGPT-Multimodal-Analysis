@@ -1,6 +1,7 @@
+import base64
+
 import dotenv
 from openai import OpenAI
-import base64
 
 system_prompt = """ 
 ### System Prompt 
