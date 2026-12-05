@@ -89,6 +89,7 @@ Two conventions matter when reading the code:
 | module | role |
 | --- | --- |
 | `roihu_storage.py` | External MongoDB storage plus dataframe/CSV interoperability. |
+| `source_record.py` | Universal minimal MongoDB source-record contract: mandatory 17-key shape, validator, unique `source_url` index, idempotent upsert, additive analysis patches, project-ID prompt key, Allas media-download workflow, EP24 ethnography exemption (issue #438). |
 | `ep24_db.py` | Thin EP24-facing helpers over `roihu_storage`. |
 | `ep24_pipeline.py` | The shared dataframe contract for the active pipeline. |
 | `ep24_input_schema.py` | Inspects the real incoming schema before preprocessing. |
