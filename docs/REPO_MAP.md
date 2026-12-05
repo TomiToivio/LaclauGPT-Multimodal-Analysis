@@ -16,8 +16,8 @@ Generated from the source tree by `tools/repo_map.py`. Regenerate with `python t
 | `entry point` | 15 | a numbered pipeline step wrapper; read this to see the order of stages |
 | `shared: Roihu` | 11 | shared Roihu infrastructure or analysis helper |
 | `orchestration` | 7 | the shared command-line contract every numbered step uses |
+| `unclassified` | 6 | (needs a decision: what is this module for?) |
 | `legacy (Puhti)` | 5 | the historical CSC Puhti implementation of a stage; superseded by the roihu_* modules |
-| `unclassified` | 5 | (needs a decision: what is this module for?) |
 | `shared: media` | 2 | backend-neutral speech recognition adapters |
 | `stage: frame analysis` | 2 | Step 2 — single-keyframe multimodal analysis |
 | `shared: quality` | 1 | the deterministic OK/REPROCESS/DELETE gate between stages |
@@ -240,7 +240,7 @@ Module-level string constants that read as instructions to a model. #411 asks fo
 - `social_semiotics/step_4_social_semiotics.py` :: `FALLBACK_SYSTEM_PROMPT`
 - `social_semiotics/step_5_postprocess.py` :: `FALLBACK_SYSTEM_PROMPT`
 
-## Not imported by anything and not an entry point (6)
+## Not imported by anything and not an entry point (7)
 
 Candidates for the archive, **after** checking scripts, docs and crontabs: a module can be live through a shell script that no import graph sees.
 
@@ -250,6 +250,7 @@ Candidates for the archive, **after** checking scripts, docs and crontabs: a mod
 - `social_semiotics/__init__.py` (5 lines, unclassified)
 - `social_semiotics/laclaugpt_multimodal.py` (19 lines, unclassified)
 - `social_semiotics/qwencloud.py` (383 lines, unclassified)
+- `source_record.py` (501 lines, unclassified)
 
 ## Documentation
 
@@ -325,6 +326,7 @@ Candidates for the archive, **after** checking scripts, docs and crontabs: a mod
 - `docs/ROIHU_PER_STEP_ENVIRONMENTS.md`
 - `docs/ROIHU_RUNBOOK.md`
 - `docs/ROIHU_STEPS_1_6.md`
+- `docs/SOURCE_RECORD_CONTRACT.md`
 - `docs/STEP6_DISCOURSE_ANALYSIS.md`
 - `docs/STEP7_DISCOURSE_NETWORK_ANALYSIS.md`
 - `docs/VLLM_VIDEO_TEST.md`
