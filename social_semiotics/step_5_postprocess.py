@@ -28,7 +28,9 @@ if __package__ in (None, ""):
     # Allow the documented local invocation from the repository root (issue #436).
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from social_semiotics.logging_setup import setup_logging
 from social_semiotics.qwencloud import QwenCloudError, chat_text
+from social_semiotics.storage import save_step_result
 
 LOG = logging.getLogger("social_semiotics.step_5")
 
@@ -136,10 +138,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--analysis", required=True, help="Path to the readable analysis (Step 4 output)")
     parser.add_argument("--output", default="postprocessed.json", help="Output structured JSON path")
     parser.add_argument("--model", help="Override the smaller postprocess model (default: qwen3.6-flash)")
-    parser.add_argument("--log-level", default="WARNING")
+    parser.add_argument("--log-level", default="INFO")
+    parser.add_argument("--no-save", action="store_true",
+                        help="Skip MongoDB/SQLite/CSV result storage for this run")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.WARNING))
+    setup_logging("step_5", args.log_level)
 
     analysis_path = Path(args.analysis)
     if not analysis_path.is_file():
@@ -157,6 +161,14 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps(structured, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(f"Wrote {args.output}")
+    if not args.no_save:
+        save_step_result(
+            "5",
+            source_id=Path(args.output).stem,
+            payload={"analysis": args.analysis, "structured": structured},
+            readable=analysis,
+            csv_row={"analysis": args.analysis, "output": args.output},
+        )
     return 0
 
 

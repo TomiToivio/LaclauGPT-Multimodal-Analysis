@@ -29,8 +29,10 @@ if __package__ in (None, ""):
     # Allow the documented local invocation from the repository root (issue #436).
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from social_semiotics.logging_setup import setup_logging
 from social_semiotics.qwencloud import QwenCloudError, chat_video
 from social_semiotics.step_1_preprocess import render_metadata
+from social_semiotics.storage import save_step_result
 
 LOG = logging.getLogger("social_semiotics.step_2")
 
@@ -183,10 +185,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", default="video-analysis.md", help="Output readable analysis path")
     parser.add_argument("--model", help="Override the Qwen Cloud chat model (default: qwen3.8-flash)")
     parser.add_argument("--fps", type=int, default=2, help="Video sampling rate for the model (default: 2)")
-    parser.add_argument("--log-level", default="WARNING")
+    parser.add_argument("--log-level", default="INFO")
+    parser.add_argument("--no-save", action="store_true",
+                        help="Skip MongoDB/SQLite/CSV result storage for this run")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.WARNING))
+    setup_logging("step_2", args.log_level)
 
     if not args.video:
         # The issue: skip this step when there is no video. Confirm and exit.
@@ -224,6 +228,14 @@ def main(argv: list[str] | None = None) -> int:
 
     Path(args.output).write_text(document, encoding="utf-8")
     print(f"Wrote {args.output}")
+    if not args.no_save:
+        save_step_result(
+            "2",
+            source_id=Path(args.video).name,
+            payload={"video": args.video, "model": args.model, "characters": len(analysis)},
+            readable=document,
+            csv_row={"video": args.video, "output": args.output, "characters": len(analysis)},
+        )
     return 0
 
 
