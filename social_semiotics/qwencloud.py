@@ -329,3 +329,79 @@ def chat_video(
         return payload["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
         raise QwenCloudError(f"Unexpected chat response shape: {str(payload)[:300]}") from exc
+
+
+def chat_image(
+    image_path: str | Path,
+    *,
+    system_prompt: str,
+    user_prompt: str,
+    model: str | None = None,
+    max_tokens: int | None = None,
+) -> str:
+    """Analyse one image through the OpenAI-compatible chat endpoint.
+
+    The image is sent as a base64 ``image_url`` data URI (Step 3: individual
+    image attachments and video frames). ``system_prompt`` carries the
+    human-written methodological prompt; ``user_prompt`` carries the supplied
+    context. Returns the assistant's text.
+
+    Model resolution matches :func:`chat_video` (``model`` argument, else
+    ``LACLAUGPT_QWENCLOUD_CHAT_MODEL``, else ``qwen3.8-flash``).
+    """
+    image_path = Path(image_path)
+    key = _api_key()  # config errors first (documented in transcribe_audio)
+    if not image_path.is_file():
+        raise QwenCloudError(f"Image file not found: {image_path}")
+
+    base = _base_url()
+    resolved_model = model or os.getenv("LACLAUGPT_QWENCLOUD_CHAT_MODEL") or DEFAULT_CHAT_MODEL
+    endpoint = base + "/chat/completions"
+
+    image_b64 = base64.b64encode(image_path.read_bytes()).decode("ascii")
+    content: list[dict[str, Any]] = [
+        {
+            "type": "image_url",
+            "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
+        },
+        {"type": "text", "text": user_prompt},
+    ]
+    body: dict[str, Any] = {
+        "model": resolved_model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": content},
+        ],
+    }
+    if max_tokens is not None:
+        body["max_tokens"] = max_tokens
+    if os.getenv("LACLAUGPT_QWENCLOUD_ENABLE_THINKING", "").lower() not in ("1", "true", "yes"):
+        body["extra_body"] = {"enable_thinking": False}
+
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(body).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=int(os.getenv("LACLAUGPT_QWENCLOUD_TIMEOUT", "300"))) as resp:
+            payload: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", "replace")
+        raise QwenCloudError(f"Qwen Cloud chat HTTP {exc.code}: {raw[:500]}") from exc
+    except urllib.error.URLError as exc:
+        raise QwenCloudError(f"Qwen Cloud chat transport error: {exc}") from exc
+
+    if isinstance(payload, dict) and payload.get("error"):
+        raise QwenCloudError(
+            f"Qwen Cloud chat error {payload['error'].get('code', '')}: "
+            f"{payload['error'].get('message', '')[:500]}"
+        )
+    try:
+        return payload["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise QwenCloudError(f"Unexpected chat response shape: {str(payload)[:300]}") from exc
