@@ -15,6 +15,10 @@ Kress, G. (2010). Multimodality: A Social Semiotic Approach to Contemporary Comm
 Moreno Barreneche, S. (2023). The Social Semiotics of Populism. Bloomsbury Academic. Particularly Chapters 3–6 on socio-semiotic methodology, political meaning, collective identities and populist leadership.
 
 
+## Incoming data format
+
+See [INPUT_FORMAT.md](INPUT_FORMAT.md) and [input.schema.json](input.schema.json) for the minimal incoming handoff specification (#438). Existing CLI flags and EP24 pipelines are unchanged; adapters are future work.
+
 ## Step 1: local testing
 
 Install just the Step 1 dependencies: `python -m pip install -r social_semiotics/requirements.txt`.
@@ -27,7 +31,7 @@ python social_semiotics/step_1_preprocess.py --text 'Example post' --pdf example
 
 All flags are optional and only provided modalities are processed. Images pass
 through to the later image-analysis step; Step 1 does not analyze their contents.
-These flags are a temporary test interface, not the future post input format.
+These flags remain the local test interface; the incoming handoff is documented separately.
 
 For public or synthetic media only, configure `DASHSCOPE_API_KEY` in your
 environment, then run:
@@ -57,8 +61,7 @@ References: [Fun-ASR file transcription](https://docs.qwencloud.com/api-referenc
 PDF extraction uses the existing text layer only (no OCR).
 
 The markdown document written by Step 1 (`--output preprocessed.md`) is the
-readable input for the later steps; the post input schema is deliberately not
-defined yet (Tomi decides it separately).
+readable input for the later steps; the incoming handoff schema is defined separately in [INPUT_FORMAT.md](INPUT_FORMAT.md).
 
 ## Step 2: whole-video analysis (local testing)
 
