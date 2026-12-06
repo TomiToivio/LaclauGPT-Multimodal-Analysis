@@ -54,6 +54,11 @@ test = [
   "opencv-python-headless>=4.10,<5",
   "pypdf>=4,<6",
   "reportlab>=4,<5",
+  # The source-importer tests validate normalized records against
+  # social_semiotics/input.schema.json (issue #445). The workflow installs this
+  # extra as the single source of truth for test dependencies, so a test-only
+  # import belongs here or CI fails with ModuleNotFoundError.
+  "jsonschema>=4.20,<5",
 ]
 
 [tool.ruff]
