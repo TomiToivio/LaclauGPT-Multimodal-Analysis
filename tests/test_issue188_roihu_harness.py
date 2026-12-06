@@ -34,7 +34,12 @@ def test_all_first_six_jobs_use_current_roihu_contract():
         assert "LACLAUGPT_MULTIMODAL_PUBLIC_ROOT" in text
         assert 'dirname "${BASH_SOURCE[0]}"' not in text
         assert "roihu_preflight" in text
-        assert 'srun --ntasks=1 python3' in text
+        # The harness launches the step under srun with a single task and a
+        # Python interpreter — bare `python3` for most steps, or the per-step
+        # venv interpreter (`${LACLAUGPT_VLLM_TEST_VENV}/bin/python`, e.g. the
+        # VLLM video step). Assert the contract, not one spelling (issue #447).
+        assert "--ntasks=1" in text
+        assert ("/bin/python" in text) or ("python3" in text)
 
 def test_private_configuration_is_not_embedded_in_new_harness():
     for path in [
