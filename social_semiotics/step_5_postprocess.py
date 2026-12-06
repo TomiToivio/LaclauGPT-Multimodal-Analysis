@@ -23,6 +23,7 @@ import json
 import logging
 import sys
 from pathlib import Path
+from typing import Any
 
 if __package__ in (None, ""):
     # Allow the documented local invocation from the repository root (issue #436).
@@ -133,17 +134,71 @@ def parse_json(raw: str) -> dict:
     return parsed
 
 
+def _run_dataset_mode(args: Any) -> int:
+    """Researcher mode: read Step 4's results CSV and postprocess per post."""
+    from social_semiotics.researcher import iter_dataset, run_step
+
+    dataset = Path(args.dataset)
+    if not dataset.is_file():
+        print(f"Step 4 results CSV not found: {dataset}; run step_4_social_semiotics.py first.")
+        return 1
+    posts_dir = Path(args.posts_dir or (dataset.resolve().parent / "dataset"))
+
+    rows = iter_dataset(dataset, limit=args.limit)
+    if not rows:
+        print("No rows to process in", dataset)
+        return 0
+
+    def process(row: dict[str, Any]) -> tuple[str, dict[str, Any], str | None, dict[str, Any]]:
+        source_id = str(row.get("source_id") or "unknown")
+        post_dir = posts_dir / source_id.replace("/", "_")
+        if not post_dir.is_dir():
+            return source_id, {"skipped": "no post dir"}, None, {"status": "skipped:no-post-dir"}
+        analysis_path = post_dir / "social-semiotics.md"
+        if not analysis_path.is_file():
+            return source_id, {"skipped": "no Step 4 analysis"}, None, {"status": "skipped:no-step4"}
+
+        structured = postprocess(analysis_path.read_text(encoding="utf-8"), model=args.model)
+        out_json = post_dir / "postprocessed.json"
+        out_json.write_text(json.dumps(structured, ensure_ascii=False, indent=2) + "\n",
+                            encoding="utf-8")
+        return (source_id,
+                {"structured": structured},
+                json.dumps(structured, ensure_ascii=False, indent=2),
+                {"status": "ok", "output": str(out_json)})
+
+    summary = run_step("5", rows, process, save=not args.no_save,
+                       allow_cloud=args.allow_cloud)
+    return 0 if summary["failed"] == 0 else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--analysis", required=True, help="Path to the readable analysis (Step 4 output)")
+    parser.add_argument("--analysis", help="Path to the readable analysis (Step 4 output)")
     parser.add_argument("--output", default="postprocessed.json", help="Output structured JSON path")
     parser.add_argument("--model", help="Override the smaller postprocess model (default: qwen3.6-flash)")
+    parser.add_argument("--dataset", type=Path, default=None,
+                        help="Researcher mode: path to the previous step's results CSV "
+                             "(default: social_semiotics/out/step_4_results.csv)")
+    parser.add_argument("--posts-dir", type=Path, default=None,
+                        help="Researcher mode: per-post output directory from the earlier steps")
+    parser.add_argument("--limit", type=int, default=None,
+                        help="Researcher mode: process only the first N rows")
+    parser.add_argument("--allow-cloud", action="store_true",
+                        help="Researcher mode: allow sending restricted EP24 rows to the cloud "
+                             "(gated by default)")
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--no-save", action="store_true",
                         help="Skip MongoDB/SQLite/CSV result storage for this run")
     args = parser.parse_args(argv)
 
     setup_logging("step_5", args.log_level)
+
+    if args.dataset:
+        return _run_dataset_mode(args)
+
+    if not args.analysis:
+        parser.error("nothing to do; pass --analysis or --dataset")
 
     analysis_path = Path(args.analysis)
     if not analysis_path.is_file():
