@@ -322,6 +322,11 @@ def preprocess_one(
             section_lines.append(pdf_text or "_no extractable text_")
 
         elif kind in {"video", "audio"}:
+            if transcribe is None:
+                section_lines.append("_transcription skipped: no approved ASR configured_")
+                LOG.info("Skipping transcription of %s: no approved ASR configured",
+                         attachment.name)
+                continue
             try:
                 tr = transcribe(attachment)
             except (QwenCloudError, RuntimeError, TimeoutError) as exc:
@@ -452,7 +457,11 @@ def run_dataset(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     writer = StepResultWriter(step="1") if save else None
-    transcription_fn = transcribe if transcribe is not None else transcribe_media_any
+    # No default transcription: the dataset importer preserves the legacy
+    # Whisper transcript and only transcribes when the caller explicitly
+    # supplies an approved ASR function (e.g. --allow-cloud). Sending EP24
+    # media to an external API must never be the implicit behaviour (#436/#448).
+    transcription_fn = transcribe
 
     with csv_path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv_mod.DictReader(handle))
@@ -579,6 +588,7 @@ def main(argv: list[str] | None = None) -> int:
             fetch_media=not args.no_fetch_media,
             save=not args.no_save,
             allow_cloud=args.allow_cloud,
+            transcribe=transcribe_media_any if args.allow_cloud else None,
         )
         print("Dataset summary:", json.dumps(summary, ensure_ascii=False, indent=2))
         return 0 if summary["failed"] == 0 else 1

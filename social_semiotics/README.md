@@ -155,9 +155,9 @@ python step_5_postprocess.py
 ```
 
 **Restricted data gate.** EP24 research material must not leave the protected
-environment for external model APIs. By default every step skips restricted
-rows (logged and counted as `skipped_restricted`), and Step 1 uses the CSV's
-legacy Whisper transcript instead of re-transcribing EP24 media. Pass
+environment for external model APIs. By default the dataset mode never calls an
+external ASR: Step 1 preserves the CSV's legacy Whisper transcript and Steps 2–5
+skip restricted rows (logged and counted as `skipped_restricted`). Pass
 `--allow-cloud` only when you run on approved infrastructure with
 public/synthetic material. Skips are never silent.
 
