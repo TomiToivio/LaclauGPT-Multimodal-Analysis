@@ -1,6 +1,6 @@
 ## Current analysis-stage permissions
 
-Follow the [three-stage repository map](README.md#analysis-stages-across-repositories). Tomi authorizes Stage 1 implementation in `LaclauGPT-Multimodal-Analysis/social_semiotics/`. For Stages 2 and 3, wait until Tomi supplies clean system prompts and code for the relevant stage. This updates earlier core-lock and optional-method guidance for these directories.
+Development in this repository is paused under issue #453. Use [Data-Analysis / multimodality](https://github.com/TomiToivio/LaclauGPT-Data-Analysis/tree/main/multimodality) for future Stage 1 work, after destination PR #734 is verified and merged. Preserve the existing source until migration verification; do not modify the immutable legacy branch. No Stage 2 or Stage 3 implementation is authorized.
 
 **Publication policy (2026-11-30): The former phases 1–4 are retired and irrelevant to current planning.** Tomi will write a new manuscript soon, potentially combining theory, methodology and preliminary results formerly assigned to phases 1–3. Do not plan, prioritize or organize current research by phase. Existing phase-labelled documents and identifiers are historical or compatibility material only. Collection, Analysis and Visualization evolve continuously on `main`; preserve scientific, privacy, provenance and module-boundary constraints.
 

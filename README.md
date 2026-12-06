@@ -2,15 +2,9 @@
 
 ## Analysis stages across repositories
 
-The repositories are separate because Stage 1 needs heavy multimodal video models, while Stages 2 and 3 require only text models. Stage 1 supplies textual evidence for downstream analysis.
+**Development paused — Stage 1 relocation (#453).** Active Stage 1 development moves to [Data-Analysis / multimodality](https://github.com/TomiToivio/LaclauGPT-Data-Analysis/tree/main/multimodality). The destination migration is tracked in [Data-Analysis PR #734](https://github.com/TomiToivio/LaclauGPT-Data-Analysis/pull/734). Until that PR is verified and merged, the source implementation remains available for rollback and existing workflows; do not extend it here. The immutable `legacy` branch remains available for published EP24 reproducibility. No research data or runtime configuration is transferred.
 
-| Analysis stage | Method and location | Implementation guidance |
-| --- | --- | --- |
-| 1. Multimodal Social Semiotics | [Multimodal-Analysis / social_semiotics](https://github.com/TomiToivio/LaclauGPT-Multimodal-Analysis/tree/main/social_semiotics) | Agents may implement Stage 1 now. |
-| 2. Discourse Analysis | [Data-Analysis / discourse_analysis](https://github.com/TomiToivio/LaclauGPT-Data-Analysis/tree/main/discourse_analysis) | Core Laclau and Mouffe methodology. Tomi will write the clean system prompts and code first. Agent implementation waits for that handoff. |
-| 3. Additional Methods | [Data-Analysis / additional_methods](https://github.com/TomiToivio/LaclauGPT-Data-Analysis/tree/main/additional_methods) | Optional and experimental. The same handoff applies to both system prompts and code. |
-
-These numbers describe the research workflow across repositories. Existing runners have their own internal step numbers.
+The current three-stage map is maintained in [Data-Analysis](https://github.com/TomiToivio/LaclauGPT-Data-Analysis#analysis-stages). Separate hardware can still execute video models; Stage 1 supplies textual evidence to Stage 2.
 
 **Publication policy (2026-11-30): The former phases 1–4 are retired and irrelevant to current planning.** Tomi will write a new manuscript soon, potentially combining theory, methodology and preliminary results formerly assigned to phases 1–3. Do not plan, prioritize or organize current research by phase. Existing phase-labelled documents and identifiers are historical or compatibility material only. Collection, Analysis and Visualization evolve continuously on `main`; preserve scientific, privacy, provenance and module-boundary constraints.
 
