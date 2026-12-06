@@ -127,6 +127,43 @@ bucket with `LACLAUGPT_ALLAS_REMOTE` and `LACLAUGPT_ALLAS_BUCKET`; a custom
 supported. Files are cached under `Allas/_cache/` by a hash of the object key,
 so re-runs do not download twice.
 
+## Researcher workflow — one script per step, data gated
+
+Each step is a standalone script you run directly from `social_semiotics/`
+against the previous step's saved results. Step 1 converts a dataset CSV into
+per-post directories; Steps 2–5 read those directories and write their own
+documents plus `step_<n>_results.csv` and SQLite rows:
+
+```sh
+python step_1_preprocess.py --csv ../data/ep24/fi_sample.csv --limit 5
+python step_2_video_analysis.py --dataset ../social_semiotics/out/step_1_results.csv
+python step_3_frame_analysis.py   --dataset ../social_semiotics/out/step_1_results.csv
+python step_4_social_semiotics.py --dataset ../social_semiotics/out/step_1_results.csv
+python step_5_postprocess.py      --dataset ../social_semiotics/out/step_4_results.csv
+```
+
+`--dataset` defaults are inferred (`social_semiotics/out/step_…_results.csv`);
+`--posts-dir`, `--limit` and all earlier flags remain as overrides. From inside
+`social_semiotics/`, simply:
+
+```sh
+python step_1_preprocess.py --csv ../data/ep24/fi_sample.csv --limit 5
+python step_2_video_analysis.py
+python step_3_frame_analysis.py
+python step_4_social_semiotics.py
+python step_5_postprocess.py
+```
+
+**Restricted data gate.** EP24 research material must not leave the protected
+environment for external model APIs. By default every step skips restricted
+rows (logged and counted as `skipped_restricted`), and Step 1 uses the CSV's
+legacy Whisper transcript instead of re-transcribing EP24 media. Pass
+`--allow-cloud` only when you run on approved infrastructure with
+public/synthetic material. Skips are never silent.
+
+Environment defaults: `LACLAUGPT_SOCSEM_DATASET_CSV` (default
+`data/ep24/fi_sample.csv`), `LACLAUGPT_SOCSEM_COUNTRY`, `LACLAUGPT_SOCSEM_LIMIT`.
+
 ## Research data is never committed
 
 `data/` (legacy EP24 country dataframes), `Allas/` (downloaded media),

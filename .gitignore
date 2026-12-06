@@ -208,6 +208,10 @@ ep24_*.csv
 data/
 social_semiotics/out/
 social_semiotics/*.sqlite3
+social_semiotics/*.sqlite3-wal
+social_semiotics/*.sqlite3-shm
+social_semiotics/*.db-wal
+social_semiotics/*.db-shm
 social_semiotics/*.sqlite
 social_semiotics/*.db
 *.mp4

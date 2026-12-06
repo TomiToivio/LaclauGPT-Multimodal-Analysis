@@ -428,6 +428,7 @@ def run_dataset(
     save: bool = True,
     metadata_columns: list[str] | None = None,
     transcribe: Any = None,
+    allow_cloud: bool = False,
 ) -> dict[str, Any]:
     """Preprocess an EP24 country CSV, one row per post.
 
@@ -435,8 +436,14 @@ def run_dataset(
     available) and a metadata JSON built from the row's own columns. The
     readable markdown document is written per post; a summary CSV and the
     SQLite/MongoDB stores record the outcome.
+
+    Restricted EP24 rows are never sent to an external model API unless the
+    researcher explicitly passes ``allow_cloud``; the legacy CSV already
+    carries the Whisper transcript, which is used as the main text instead.
     """
     import csv as csv_mod
+
+    from social_semiotics.researcher import is_restricted_ep24
 
     if not csv_path.is_file():
         raise FileNotFoundError(f"dataset CSV not found: {csv_path}")
@@ -454,13 +461,26 @@ def run_dataset(
     LOG.info("dataset %s: %d row(s), output %s", csv_path, len(rows), output_dir)
 
     summary: dict[str, Any] = {"csv": str(csv_path), "rows": len(rows),
-                               "processed": 0, "media_missing": 0, "failed": 0}
+                               "processed": 0, "media_missing": 0, "failed": 0,
+                               "restricted_gated": 0, "allow_cloud": allow_cloud}
 
     for index, row in enumerate(rows, start=1):
         source_id = row_source_id(row, index)
         post_dir = output_dir / source_id.replace("/", "_")
         post_dir.mkdir(parents=True, exist_ok=True)
         LOG.info("[%d/%d] %s", index, len(rows), source_id)
+
+        restricted = is_restricted_ep24(row)
+        if restricted and not allow_cloud:
+            summary["restricted_gated"] += 1
+            LOG.warning(
+                "[%d/%d] restricted EP24 row — cloud transcription gated; "
+                "using the legacy Whisper transcript from the CSV", index, len(rows)
+            )
+            (post_dir / "CLOUD_GATED.txt").write_text(
+                "Restricted EP24 research data: cloud ASR/analysis blocked by default.\n",
+                encoding="utf-8",
+            )
 
         media_key = row_media_key(row)
         media_local: Path | None = None
@@ -472,8 +492,13 @@ def run_dataset(
         elif media_key:
             LOG.info("[%d/%d] media fetch disabled (%s)", index, len(rows), media_key)
 
-        if media_local is not None and media_local.is_file():
+        # Restricted rows: keep media cached locally but do not stage it into
+        # the post directory, so preprocess_one never sends it to the cloud.
+        if media_local is not None and media_local.is_file() and not (restricted and not allow_cloud):
             shutil.copy2(media_local, post_dir / media_local.name)
+        elif restricted and not allow_cloud and media_local is not None:
+            LOG.info("[%d/%d] media cached locally, not staged (cloud gated): %s",
+                     index, len(rows), media_local)
 
         metadata = {key: value for key, value in row.items() if str(value or "").strip()}
         if metadata_columns:
@@ -526,6 +551,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="Dataset mode: process only the first N rows")
     parser.add_argument("--no-fetch-media", action="store_true",
                         help="Dataset mode: do not download media from CSC Allas")
+    parser.add_argument("--allow-cloud", action="store_true",
+                        help="Dataset mode: allow sending media to external model APIs "
+                             "(restricted EP24 rows stay gated by default)")
     parser.add_argument("--no-save", action="store_true",
                         help="Dataset mode: skip MongoDB/SQLite/CSV result stores")
     parser.add_argument("--output-dir", type=Path, default=None,
@@ -550,6 +578,7 @@ def main(argv: list[str] | None = None) -> int:
             limit=args.limit,
             fetch_media=not args.no_fetch_media,
             save=not args.no_save,
+            allow_cloud=args.allow_cloud,
         )
         print("Dataset summary:", json.dumps(summary, ensure_ascii=False, indent=2))
         return 0 if summary["failed"] == 0 else 1
