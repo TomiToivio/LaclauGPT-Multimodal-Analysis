@@ -277,3 +277,153 @@ def save_step_result(step: str, source_id: str, payload: dict[str, Any],
     writer = StepResultWriter(step=step)
     writer.save(source_id, payload, readable, csv_row)
     return writer.finish()
+
+
+# --------------------------------------------------------------------------
+# Module-level records: MongoDB naming, local processing state and handoff
+# (issue #436; collection naming follows the shared source-record contract in
+# #438, which superseded the earlier project+module proposal).
+#
+# One module collection per project/source-type/module:
+#
+#     laclaugpt_<project_id>_<source_type>_<module>
+#
+# project_id and source_type are lowercased in collection names even when the
+# record carries an uppercase project id. Metadata-free digital ethnography
+# records (EP24 exception) have no known platform, so they use the documented
+# neutral routing label NEUTRAL_SOURCE_TYPE instead of invented metadata.
+#
+# Every record that enters a module is initialised with
+# ``source_processing_status`` = "new", ``source_processing_ready`` = false and
+# ``source_processing_exported`` = false. Transfers to the next module happen
+# only for ready, not-yet-exported records; the source record is marked
+# exported only after the destination write succeeded, and a retried transfer
+# never resets progress already made in the destination.
+
+ANALYSIS_MODULE = "data_analysis"
+VISUALIZATION_MODULE = "data_visualization"
+NEUTRAL_SOURCE_TYPE = "ethnography"  # documented neutral routing label for metadata-free recordings (#438)
+PROCESSING_STATUS_NEW = "new"
+PROCESSING_STATUS_READY = "ready"
+
+
+def module_collection_name(project_id: str, source_type: str | None = None,
+                           module: str = ANALYSIS_MODULE) -> str:
+    """``laclaugpt_<project>_<source_type>_<module>``, lowercased (#438)."""
+    project = (project_id or "").strip().lower()
+    source = (source_type or NEUTRAL_SOURCE_TYPE).strip().lower()
+    module = (module or ANALYSIS_MODULE).strip().lower()
+    if not project:
+        raise ValueError("project_id is required for a module collection name")
+    return f"laclaugpt_{project}_{source}_{module}"
+
+
+def module_processing_state() -> dict[str, Any]:
+    """The three module-local processing fields, initialised on entry (#436)."""
+    return {
+        "source_processing_status": PROCESSING_STATUS_NEW,
+        "source_processing_ready": False,
+        "source_processing_exported": False,
+    }
+
+
+def record_key(record: dict[str, Any]) -> dict[str, Any]:
+    """The stable identity filter for idempotent upserts.
+
+    ``source_url`` is the contract key (#438); metadata-free recordings that
+    have no URL use their stable local identifier (EP24 exception, #436).
+    """
+    if record.get("source_url"):
+        return {"source_url": record["source_url"]}
+    identity = record.get("record_id") or record.get("source_id")
+    if not identity:
+        raise ValueError("record has no source_url or stable local identity")
+    return {"record_id": identity}
+
+
+class ModuleStore:
+    """One module's MongoDB collection with its module-local processing state.
+
+    Deliberately thin: an idempotent upsert that initialises the processing
+    fields on first entry and never resets progress on re-runs, small state
+    transitions, and the query the handoff uses. Accepts any pymongo-compatible
+    collection so callers can inject a fake in tests.
+    """
+
+    def __init__(self, collection: Any) -> None:
+        self.collection = collection
+
+    def upsert(self, record: dict[str, Any], analysis: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Idempotent entry of one source record into this module.
+
+        Keyed by ``source_url`` when present, else the stable local identity
+        (EP24 exception). Processing state is initialised only when the record
+        is new; re-runs add analysis results without resetting progress.
+        """
+        key = record_key(record)
+        existing = self.collection.find_one(key)
+        doc = dict(record)
+        if existing is None:
+            doc.update(module_processing_state())
+        else:
+            for field in module_processing_state():
+                doc[field] = existing.get(field, module_processing_state()[field])
+            if isinstance(existing.get("analysis_results"), dict):
+                doc["analysis_results"] = dict(existing["analysis_results"])
+        if analysis:
+            results = dict(doc.get("analysis_results") or {})
+            results.update(analysis)
+            doc["analysis_results"] = results
+        self.collection.replace_one(key, doc, upsert=True)
+        return key
+
+    def set_status(self, key: dict[str, Any], status: str) -> None:
+        self.collection.update_one(key, {"$set": {"source_processing_status": status}})
+
+    def mark_ready(self, key: dict[str, Any]) -> None:
+        """True only when all applicable processing in this module is complete."""
+        self.collection.update_one(
+            key,
+            {"$set": {"source_processing_ready": True,
+                      "source_processing_status": PROCESSING_STATUS_READY}},
+        )
+
+    def mark_exported(self, key: dict[str, Any]) -> None:
+        """True only after a successful transfer to the next module."""
+        self.collection.update_one(key, {"$set": {"source_processing_exported": True}})
+
+    def ready_not_exported(self, limit: int | None = None) -> list[dict[str, Any]]:
+        query = {"source_processing_ready": True, "source_processing_exported": False}
+        cursor = self.collection.find(query)
+        if limit is not None:
+            cursor = cursor.limit(limit)
+        return list(cursor)
+
+
+def handoff_ready_records(source: ModuleStore, destination: ModuleStore, *,
+                          limit: int | None = None) -> tuple[int, int]:
+    """Transfer ready, not-yet-exported records into the next module (#436).
+
+    - Only records with ``source_processing_ready`` true and
+      ``source_processing_exported`` false move.
+    - The destination gets a fresh module-local processing state only when it
+      has never seen the record; existing destination progress is preserved so
+      a retried transfer never resets work done there.
+    - The source record is marked exported only after the destination write
+      succeeded; a failed transfer leaves it unexported and retryable.
+
+    Returns ``(transferred, failed)``.
+    """
+    transferred = 0
+    failed = 0
+    for record in source.ready_not_exported(limit=limit):
+        key = record_key(record)
+        try:
+            destination.upsert(record, analysis=record.get("analysis_results"))
+        except Exception as exc:  # noqa: BLE001 - failed transfer must not lie about exporting
+            LOG.warning("handoff failed for %s: %s", key, exc)
+            failed += 1
+            continue
+        source.mark_exported(key)
+        transferred += 1
+    return transferred, failed

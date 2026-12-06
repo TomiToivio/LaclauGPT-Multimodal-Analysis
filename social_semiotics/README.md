@@ -114,6 +114,45 @@ Select the mode with `LACLAUGPT_SOCIAL_SEMIOTICS_STORAGE=mongo|sqlite|none`
 `LACLAUGPT_SOCIAL_SEMIOTICS_SQLITE` and `LACLAUGPT_SOCIAL_SEMIOTICS_OUT`.
 A database failure degrades to SQLite; it never stops the pipeline.
 
+### Module-level MongoDB naming, processing state and handoff (issue #436)
+
+Beyond the per-step working records above, the module provides the cross-module
+record contract asked for by the issue: one collection per project, source type
+and module, named per the shared source-record contract in #438:
+
+```text
+laclaugpt_<project_id>_<source_type>_<module>
+```
+
+Project IDs and source types are lowercased even when the record carries an
+uppercase project id (`EP24` → `ep24`). Metadata-free digital ethnography
+recordings (the EP24 exception) have no known platform, so they use the
+documented neutral routing label `ethnography` instead of invented metadata.
+The module name for this pipeline is `data_analysis`; the handoff target is
+`data_visualization`.
+
+Every record entering a module's collection is initialised with:
+
+| Field | Initial value |
+|---|---|
+| `source_processing_status` | `"new"` |
+| `source_processing_ready` | `false` |
+| `source_processing_exported` | `false` |
+
+Records move to the next module only when `ready` is true and not yet
+`exported`. The transfer (`storage.handoff_ready_records`, built on
+`storage.ModuleStore`) is idempotent: upserts key on `source_url` (or the
+stable local identity when a metadata-free recording has no URL), preserves
+source fields, researcher notes and accumulated analysis results, gives the
+destination a fresh module-local processing state only when it has never seen
+the record, and marks the source exported only after the destination write
+succeeded. A failed transfer leaves the source unexported and retryable, and
+retrying never resets progress already made in the destination. Data
+Visualization is the final module and is not marked exported merely because it
+is displayed. Unit tests for the contract live in
+`tests/test_social_semiotics_module_handoff.py` and run without a live MongoDB
+(fake collection), so CI never depends on a mongod.
+
 ## Media download from CSC Allas
 
 Legacy rows carry scratch paths such as
