@@ -1,5 +1,17 @@
 # LaclauGPT Multimodal Analysis
 
+## Analysis stages across repositories
+
+The repositories are separate because Stage 1 needs heavy multimodal video models, while Stages 2 and 3 require only text models. Stage 1 supplies textual evidence for downstream analysis.
+
+| Analysis stage | Method and location | Implementation guidance |
+| --- | --- | --- |
+| 1. Multimodal Social Semiotics | [Multimodal-Analysis / social_semiotics](https://github.com/TomiToivio/LaclauGPT-Multimodal-Analysis/tree/main/social_semiotics) | Agents may implement Stage 1 now. |
+| 2. Discourse Analysis | [Data-Analysis / discourse_analysis](https://github.com/TomiToivio/LaclauGPT-Data-Analysis/tree/main/discourse_analysis) | Core Laclau and Mouffe methodology. Tomi will write the clean system prompts and code first. Agent implementation waits for that handoff. |
+| 3. Additional Methods | [Data-Analysis / additional_methods](https://github.com/TomiToivio/LaclauGPT-Data-Analysis/tree/main/additional_methods) | Optional and experimental. The same handoff applies to both system prompts and code. |
+
+These numbers describe the research workflow across repositories. Existing runners have their own internal step numbers.
+
 **Publication policy (2026-11-30): The former phases 1–4 are retired and irrelevant to current planning.** Tomi will write a new manuscript soon, potentially combining theory, methodology and preliminary results formerly assigned to phases 1–3. Do not plan, prioritize or organize current research by phase. Existing phase-labelled documents and identifiers are historical or compatibility material only. Collection, Analysis and Visualization evolve continuously on `main`; preserve scientific, privacy, provenance and module-boundary constraints.
 
 **Tomi-owned manuscript:** [PAPER_DRAFT.md](https://github.com/TomiToivio/LaclauGPT/blob/main/PAPER_DRAFT.md) is read-only for agents on every branch. Tomi alone rewrites it. Do not edit, regenerate, merge proposals into, or otherwise change the manuscript without explicit authorization for the exact edit. Put evidence-backed suggestions in [research/drafts/](https://github.com/TomiToivio/LaclauGPT/tree/main/research/drafts); proposals are not adopted merely by merging them.
