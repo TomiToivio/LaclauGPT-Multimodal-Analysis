@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
@@ -101,3 +102,31 @@ def test_run_dataset_missing_csv_raises(tmp_path):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+def test_dataset_media_stays_local(tmp_path, monkeypatch):
+    """Dataset mode never calls cloud ASR unless explicitly allowed (#448/#449)."""
+    dataset = tmp_path / "fi.csv"
+    _write_dataset(dataset, _rows(1))
+    video = tmp_path / "fixture.mp4"
+    video.write_bytes(b"synthetic")
+    monkeypatch.setattr(step1.allas_media, "fetch", lambda key: video)
+    monkeypatch.setattr(step1, "transcribe_media_any",
+                        lambda *args: pytest.fail("cloud ASR called"))
+
+    # Restricted EP24 row, default gate: media stays local, legacy transcript used.
+    summary = step1.run_dataset(dataset, output_dir=tmp_path / "ds", save=False)
+    assert summary["processed"] == 1
+    document = (tmp_path / "ds/part_0.mp4/preprocessed.md").read_text()
+    assert "transcript 0" in document  # legacy Whisper transcript preserved
+    assert (tmp_path / "ds/part_0.mp4/CLOUD_GATED.txt").is_file()
+
+    # Explicit opt-in: allow_cloud lifts the gate AND the caller supplies an
+    # approved transcription function (run_dataset never defaults to cloud ASR).
+    def approved_asr(source, **kwargs):
+        return SimpleNamespace(text="fresh")
+
+    summary2 = step1.run_dataset(dataset, output_dir=tmp_path / "ds2", save=False,
+                                 allow_cloud=True, transcribe=approved_asr)
+    assert summary2["processed"] == 1
+    document2 = (tmp_path / "ds2/part_0.mp4/preprocessed.md").read_text()
+    assert "fresh" in document2
