@@ -22,6 +22,7 @@ import json
 import logging
 import sys
 from pathlib import Path
+from typing import Any
 
 if __package__ in (None, ""):
     # Allow the documented local invocation from the repository root (issue #436).
@@ -161,6 +162,56 @@ def analyze_frame(
     )
 
 
+def _run_dataset_mode(args: Any) -> int:
+    """Researcher mode: read Step 1's results CSV and analyse staged frames/images."""
+    from social_semiotics.researcher import iter_dataset, run_step
+
+    dataset = Path(args.dataset)
+    if not dataset.is_file():
+        print(f"Step 1 results CSV not found: {dataset}; run step_1_preprocess.py --csv first.")
+        return 1
+    posts_dir = Path(args.posts_dir or (dataset.resolve().parent / "dataset"))
+
+    rows = iter_dataset(dataset, limit=args.limit)
+    if not rows:
+        print("No rows to process in", dataset)
+        return 0
+
+    IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+
+    def process(row: dict[str, Any]) -> tuple[str, dict[str, Any], str | None, dict[str, Any]]:
+        source_id = str(row.get("source_id") or "unknown")
+        post_dir = posts_dir / source_id.replace("/", "_")
+        if not post_dir.is_dir():
+            return source_id, {"skipped": "no post dir"}, None, {"status": "skipped:no-post-dir"}
+        images = [p for p in post_dir.iterdir()
+                  if p.suffix.lower() in IMAGE_SUFFIXES and p.is_file()]
+        if not images:
+            return source_id, {"skipped": "no images/frames"}, None, {"status": "skipped:no-images"}
+
+        metadata = None
+        meta_path = post_dir / "metadata.json"
+        if meta_path.is_file():
+            metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+
+        sections: list[str] = ["# Step 3 frame analysis", ""]
+        done = 0
+        for image in sorted(images):
+            analysis = analyze_frame(image, metadata=metadata, model=args.model)
+            sections += [f"## {image.name}", "", analysis, ""]
+            done += 1
+        out_doc = post_dir / "frame-analysis.md"
+        out_doc.write_text("\n".join(sections) + "\n", encoding="utf-8")
+        return (source_id,
+                {"images": done},
+                "\n".join(sections),
+                {"status": "ok", "images": done, "output": str(out_doc)})
+
+    summary = run_step("3", rows, process, save=not args.no_save,
+                       allow_cloud=args.allow_cloud)
+    return 0 if summary["failed"] == 0 else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", action="append", default=[],
@@ -170,12 +221,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--metadata", help="Path to a JSON file with arbitrary post metadata")
     parser.add_argument("--output", default="frame-analysis.md", help="Output readable analysis path")
     parser.add_argument("--model", help="Override the Qwen Cloud chat model (default: qwen3.8-flash)")
+    parser.add_argument("--dataset", type=Path, default=None,
+                        help="Researcher mode: path to the previous step's results CSV "
+                             "(default: social_semiotics/out/step_1_results.csv)")
+    parser.add_argument("--posts-dir", type=Path, default=None,
+                        help="Researcher mode: per-post output directory from Step 1")
+    parser.add_argument("--limit", type=int, default=None,
+                        help="Researcher mode: process only the first N rows")
+    parser.add_argument("--allow-cloud", action="store_true",
+                        help="Researcher mode: allow sending restricted EP24 rows to the cloud "
+                             "(gated by default)")
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--no-save", action="store_true",
                         help="Skip MongoDB/SQLite/CSV result storage for this run")
     args = parser.parse_args(argv)
 
     setup_logging("step_3", args.log_level)
+
+    if args.dataset:
+        return _run_dataset_mode(args)
 
     if not args.image:
         print("No images supplied; Step 3 (image/frame analysis) skipped.")

@@ -26,6 +26,7 @@ import json
 import logging
 import sys
 from pathlib import Path
+from typing import Any
 
 if __package__ in (None, ""):
     # Allow the documented local invocation from the repository root (issue #436).
@@ -33,6 +34,7 @@ if __package__ in (None, ""):
 
 from social_semiotics.logging_setup import setup_logging
 from social_semiotics.qwencloud import QwenCloudError, chat_text
+from social_semiotics.researcher import read_text
 from social_semiotics.step_1_preprocess import render_metadata
 from social_semiotics.storage import save_step_result
 
@@ -273,6 +275,58 @@ def synthesize(
     return analyser(prompt, user_prompt, model=model)
 
 
+def _run_dataset_mode(args: Any) -> int:
+    """Researcher mode: read Step 1's results CSV and synthesise per post."""
+    from social_semiotics.researcher import iter_dataset, run_step
+
+    dataset = Path(args.dataset)
+    if not dataset.is_file():
+        print(f"Step 1 results CSV not found: {dataset}; run step_1_preprocess.py --csv first.")
+        return 1
+    posts_dir = Path(args.posts_dir or (dataset.resolve().parent / "dataset"))
+
+    rows = iter_dataset(dataset, limit=args.limit)
+    if not rows:
+        print("No rows to process in", dataset)
+        return 0
+
+    def process(row: dict[str, Any]) -> tuple[str, dict[str, Any], str | None, dict[str, Any]]:
+        source_id = str(row.get("source_id") or "unknown")
+        post_dir = posts_dir / source_id.replace("/", "_")
+        if not post_dir.is_dir():
+            return source_id, {"skipped": "no post dir"}, None, {"status": "skipped:no-post-dir"}
+
+        metadata = None
+        meta_path = post_dir / "metadata.json"
+        if meta_path.is_file():
+            metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+
+        frame_analyses = []
+        frame_path = post_dir / "frame-analysis.md"
+        if frame_path.is_file():
+            frame_analyses.append(frame_path.read_text(encoding="utf-8"))
+
+        analysis = synthesize(
+            main_text=args.text or "",
+            metadata=metadata,
+            transcript=read_text(post_dir / "preprocessed.md"),
+            video_analysis=read_text(post_dir / "video-analysis.md"),
+            frame_analyses=frame_analyses,
+            model=args.model,
+        )
+        out_doc = post_dir / "social-semiotics.md"
+        out_doc.write_text(f"# Step 4 social semiotics synthesis\n\n{analysis}\n", encoding="utf-8")
+        return (source_id,
+                {"characters": len(analysis), "video": bool((post_dir / "video-analysis.md").is_file()),
+                 "frames": len(frame_analyses)},
+                analysis,
+                {"status": "ok", "output": str(out_doc)})
+
+    summary = run_step("4", rows, process, save=not args.no_save,
+                       allow_cloud=args.allow_cloud)
+    return 0 if summary["failed"] == 0 else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--text", help="The post's main text content, passed verbatim")
@@ -283,12 +337,25 @@ def main(argv: list[str] | None = None) -> int:
                         help="Path to one Step 3 frame analysis; repeat for multiple frames")
     parser.add_argument("--output", default="social-semiotics.md", help="Output readable analysis path")
     parser.add_argument("--model", help="Override the Qwen Cloud chat model (default: qwen3.8-flash)")
+    parser.add_argument("--dataset", type=Path, default=None,
+                        help="Researcher mode: path to the previous step's results CSV "
+                             "(default: social_semiotics/out/step_1_results.csv)")
+    parser.add_argument("--posts-dir", type=Path, default=None,
+                        help="Researcher mode: per-post output directory from Step 1")
+    parser.add_argument("--limit", type=int, default=None,
+                        help="Researcher mode: process only the first N rows")
+    parser.add_argument("--allow-cloud", action="store_true",
+                        help="Researcher mode: allow sending restricted EP24 rows to the cloud "
+                             "(gated by default)")
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--no-save", action="store_true",
                         help="Skip MongoDB/SQLite/CSV result storage for this run")
     args = parser.parse_args(argv)
 
     setup_logging("step_4", args.log_level)
+
+    if args.dataset:
+        return _run_dataset_mode(args)
 
     metadata = None
     if args.metadata:

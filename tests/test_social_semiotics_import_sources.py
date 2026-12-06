@@ -6,7 +6,12 @@ import unittest
 from pathlib import Path
 
 from social_semiotics.import_sources import (
-    import_csv, import_mongo, normalize_collection, normalize_ep24, semantic_graph, unique,
+    import_csv,
+    import_mongo,
+    normalize_collection,
+    normalize_ep24,
+    semantic_graph,
+    unique,
 )
 
 

@@ -7,14 +7,13 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 import hashlib
+import json
 import os
 from datetime import datetime
 from itertools import islice
 from pathlib import Path
 from urllib.parse import urlsplit
-
 
 MEDIA_TYPES = {"video", "audio", "image", "pdf"}
 SUFFIXES = {".mp4": "video", ".mov": "video", ".webm": "video", ".mkv": "video",
