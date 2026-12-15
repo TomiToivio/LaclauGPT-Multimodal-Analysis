@@ -1,3 +1,11 @@
+# ARCHIVED LEGACY REPOSITORY — read-only research record
+
+**Owner directive, 15 December 2026 ([LaclauGPT #382](https://github.com/TomiToivio/LaclauGPT/issues/382)).** This repository is retained at its original URL, with history, branches, tags and citations intact, for scientific reproducibility. All active development, fixes and useful code harvesting belong in [TomiToivio/LaclauGPT-Data-Analysis](https://github.com/TomiToivio/LaclauGPT-Data-Analysis). Agents must not modify code, open development branches, perform routine maintenance, or deploy new versions here. Read/cite pinned historical code only; authorized reproduction is not development. This notice supersedes all historical development instructions below. Formal GitHub archival is a separate repository-settings action.
+
+AI (愛) - Don't Collapse The Wave Function!
+
+---
+
 ## Editing regimes: human-only papers, human-in-the-loop everything else (issue #247)
 
 **The four scientific manuscripts are human-only.** They are written by Tomi Toivio (tomi.toivio@helsinki.fi).
