@@ -1,3 +1,14 @@
+# 🗄️ ARCHIVED LEGACY REPOSITORY — do not develop here
+
+> **Status:** Historical, paper-cited research software archive (owner decision
+> 2026-12-15, [LaclauGPT #382](https://github.com/TomiToivio/LaclauGPT/issues/382)).
+> Active development has moved to
+> [LaclauGPT-Data-Analysis](https://github.com/TomiToivio/LaclauGPT-Data-Analysis)
+> (multimodality/). This repository is **read-only for agents**: no code
+> changes, no new feature work, no routine maintenance. It remains available
+> for paper reproducibility and as a source for code harvesting into the
+> active destination. Only a final archival notice may be edited here.
+
 ## Editing regimes: human-only papers, human-in-the-loop everything else (issue #247)
 
 **The four scientific manuscripts are human-only.** They are written by Tomi Toivio (tomi.toivio@helsinki.fi).
